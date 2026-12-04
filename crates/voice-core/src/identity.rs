@@ -326,14 +326,47 @@ use dpapi::{protect, unprotect};
 /// 非 Windows 上不加密。目前只有 Windows 客户端，这条分支纯粹是为了
 /// 让测试和 CI 能在别的平台上跑通 —— 客户端上别的平台之前，这里必须换成
 /// 对应平台的密钥库（Keychain / Secret Service / Keystore），而不是就这么明文存着。
+///
+/// 不加密，但**完整性要跟 DPAPI 对齐**：DPAPI 的密文自带校验，改一个字节就解不开；
+/// 而任意 32 字节都是合法的 Ed25519 种子，明文直通的话，文件坏了一个字节会被
+/// 悄悄读成**另一个身份**。所以替身在明文后面挂一段摘要，对不上就拒绝。
+/// 这只防意外损坏，不防篡改 —— 没有密钥，改文件的人可以把摘要一起重算。
+#[cfg(not(windows))]
+const PLAIN_TAG_LEN: usize = 8;
+
+#[cfg(not(windows))]
+fn plain_tag(plain: &[u8]) -> [u8; PLAIN_TAG_LEN] {
+    use sha2::{Digest, Sha256};
+    // 带上域分隔，别跟导出串的校验和（同样是 SHA-256 截断）算出同一个值。
+    let digest = Sha256::new()
+        .chain_update(b"gouhuo identity file v1")
+        .chain_update(plain)
+        .finalize();
+    let mut out = [0u8; PLAIN_TAG_LEN];
+    out.copy_from_slice(&digest[..PLAIN_TAG_LEN]);
+    out
+}
+
 #[cfg(not(windows))]
 fn protect(plain: &[u8]) -> io::Result<Vec<u8>> {
-    Ok(plain.to_vec())
+    let mut blob = Vec::with_capacity(plain.len() + PLAIN_TAG_LEN);
+    blob.extend_from_slice(plain);
+    blob.extend_from_slice(&plain_tag(plain));
+    Ok(blob)
 }
 
 #[cfg(not(windows))]
 fn unprotect(cipher: &[u8]) -> io::Result<Vec<u8>> {
-    Ok(cipher.to_vec())
+    let damaged = || io::Error::new(io::ErrorKind::InvalidData, "身份文件损坏：校验不过");
+    let split = cipher
+        .len()
+        .checked_sub(PLAIN_TAG_LEN)
+        .ok_or_else(damaged)?;
+    let (plain, tag) = cipher.split_at(split);
+    if tag != plain_tag(plain) {
+        return Err(damaged());
+    }
+    Ok(plain.to_vec())
 }
 
 #[cfg(test)]
@@ -514,9 +547,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
-    // 字节篡改的完整性保护来自 DPAPI；非 Windows 的测试替身只复制明文，
-    // 任意 32 字节种子都是合法密钥，不具备这条保证。
-    #[cfg(windows)]
+    // 任意 32 字节种子都是合法密钥，所以「文件坏了」只能靠存储层的校验发现：
+    // Windows 上是 DPAPI，其他平台是替身挂的摘要。
     #[test]
     fn corrupted_file_is_rejected_not_silently_accepted() {
         let path = temp_path("corrupt");
@@ -529,6 +561,50 @@ mod tests {
         std::fs::write(&path, &blob).unwrap();
 
         assert!(Identity::load(&path).is_err(), "文件被改过却照样读出来了");
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    /// 替身的校验要覆盖文件的每一个字节，以及截断和多出来的尾巴。
+    /// 只在非 Windows 上跑：DPAPI 密文的内部布局不归我们管，不逐字节断言它。
+    #[cfg(not(windows))]
+    #[test]
+    fn every_damaged_byte_of_the_plain_file_is_caught() {
+        let path = temp_path("corrupt-every-byte");
+        let _ = std::fs::remove_file(&path);
+        let id = Identity::generate().unwrap();
+        id.save(&path).unwrap();
+        let good = std::fs::read(&path).unwrap();
+        assert_eq!(good.len(), 1 + SECRET_LEN + PLAIN_TAG_LEN);
+
+        let mut damaged: Vec<Vec<u8>> = (0..good.len())
+            .map(|i| {
+                let mut blob = good.clone();
+                blob[i] ^= 0x01;
+                blob
+            })
+            .collect();
+        damaged.push(good[..good.len() - 1].to_vec());
+        damaged.push(good[..1 + SECRET_LEN].to_vec());
+        damaged.push([good.as_slice(), &[0]].concat());
+        damaged.push(Vec::new());
+
+        for blob in damaged {
+            std::fs::write(&path, &blob).unwrap();
+            assert_eq!(
+                Identity::load(&path).unwrap_err().kind(),
+                io::ErrorKind::InvalidData,
+                "{} 字节的坏文件被读出来了",
+                blob.len()
+            );
+            assert_eq!(
+                Identity::load_or_create(&path).unwrap_err().kind(),
+                io::ErrorKind::InvalidData
+            );
+            assert_eq!(std::fs::read(&path).unwrap(), blob, "不能覆盖坏的身份文件");
+        }
+
+        std::fs::write(&path, &good).unwrap();
+        assert_eq!(Identity::load(&path).unwrap().public_key(), id.public_key());
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 

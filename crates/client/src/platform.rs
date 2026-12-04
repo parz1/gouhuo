@@ -109,6 +109,8 @@ pub(crate) fn dark_titlebar(app: &App) {
 #[cfg(not(windows))]
 pub(crate) fn dark_titlebar(_app: &App) {}
 
+// 非 Windows 上没有前台窗口探测，只会构造出 `Us`。
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) enum Foreground {
     Us,
     /// 别的程序，而且铺满了我们所在的那块屏幕。

@@ -320,6 +320,7 @@ fn triple(version: &str) -> Option<(u64, u64, u64)> {
 
 /// 从 `https://github.com/<repo>/releases/tag/<tag>` 里取出 `<tag>`。
 /// 仓库还没发过版本时 GitHub 会跳到 `…/releases`，那就是 `None`。
+#[cfg_attr(not(windows), allow(dead_code))]
 fn tag_from_location(location: &str, repo: &str) -> Option<String> {
     let prefix = format!("https://github.com/{repo}/releases/tag/");
     let tag = location.trim().strip_prefix(&prefix)?;

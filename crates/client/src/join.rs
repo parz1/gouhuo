@@ -398,6 +398,7 @@ mod tests {
     struct TestServer {
         invite: Invite,
         hub: Arc<Hub>,
+        #[cfg_attr(not(windows), allow(dead_code))]
         page: Option<String>,
     }
 
