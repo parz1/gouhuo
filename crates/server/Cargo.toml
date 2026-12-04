@@ -39,6 +39,10 @@ polling = "3"
 # 浏览器加入页的 HTTP 服务，只有 web feature 用到。
 tiny_http = { version = "0.12", optional = true }
 
+[target.'cfg(unix)'.dependencies]
+# 停机信号、umask、描述符上限，见 src/service.rs。voice-core 在 Unix 上本来就带着它。
+libc = "0.2"
+
 [dev-dependencies]
 protocol.workspace = true
 transport.workspace = true

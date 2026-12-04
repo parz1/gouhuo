@@ -251,6 +251,17 @@ impl Store {
         Ok(())
     }
 
+    /// 把写前日志并回主库文件，日志截成空的。停机前调。
+    ///
+    /// 不调也不会丢东西 —— 下次打开时 SQLite 自己会把日志并进去。但进程是被
+    /// 信号停掉的，连接没有机会正常关闭，日志就会一直留在 `gouhuo.db-wal` 里；
+    /// 这时只拷走 `gouhuo.db` 一个文件做备份的人，会丢掉最近的封禁和角色改动。
+    pub fn checkpoint(&mut self) -> Result<(), StoreError> {
+        self.conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        Ok(())
+    }
+
     /// 把状态机记下的变化写进去。**一批一个事务**：删频道那一下会挪子频道、
     /// 再删自己，要么全写进去，要么全没写。
     pub fn record(&mut self, changes: &[Change]) -> Result<(), StoreError> {
@@ -347,6 +358,33 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir.join("gouhuo.db")
+    }
+
+    #[test]
+    fn checkpoint_folds_the_write_ahead_log_back_into_the_database_file() {
+        let path = temp_db("checkpoint");
+        let wal = path.with_file_name("gouhuo.db-wal");
+        let mut store = Store::open(&path).unwrap();
+        store.save_admin_claim("claim-code").unwrap();
+        assert!(
+            std::fs::metadata(&wal).unwrap().len() > 0,
+            "写过之后日志里应该有内容"
+        );
+
+        store.checkpoint().unwrap();
+        assert_eq!(std::fs::metadata(&wal).unwrap().len(), 0);
+
+        // 模拟「只拷走 gouhuo.db 一个文件」的备份：不带日志也读得全。
+        let copy = path.with_file_name("copy.db");
+        std::fs::copy(&path, &copy).unwrap();
+        let restored = Store::open(&copy).unwrap().load().unwrap();
+        assert_eq!(restored.admin_claim.as_deref(), Some("claim-code"));
+
+        // 收过之后照常能写。
+        store.save_admin_claim("another").unwrap();
+        drop(store);
+        let reopened = Store::open(&path).unwrap().load().unwrap();
+        assert_eq!(reopened.admin_claim.as_deref(), Some("another"));
     }
 
     /// 改一次状态、把变化落盘，跟 `Hub::mutate` 做的一样。

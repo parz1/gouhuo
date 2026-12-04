@@ -1,0 +1,55 @@
+# 篝火服务端的 systemd 单元。装法见同目录的 README.md。
+#
+# 约定：二进制在 /usr/local/bin/gouhuo-server，以专用账号 gouhuo 运行，
+# 数据在 /var/lib/gouhuo（由 systemd 创建，只有 gouhuo 能读 —— 里面有 TLS 私钥）。
+[Unit]
+Description=Gouhuo voice server
+Documentation=https://github.com/parz1/gouhuo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=gouhuo
+Group=gouhuo
+ExecStart=/usr/local/bin/gouhuo-server
+
+# 设置写在 /etc/gouhuo-server.env 里，一行一个 GOUHUO_名字=值，至少要有
+# GOUHUO_HOST=公网 IP 或域名。文件不存在也能起（链接里会是探测到的内网地址）。
+#
+# **别在那个文件里写 GOUHUO_DATA**：EnvironmentFile 的优先级比下面的
+# Environment 高，改了它数据就不在 StateDirectory 里了，而别处是只读的。
+EnvironmentFile=-/etc/gouhuo-server.env
+Environment=GOUHUO_DATA=/var/lib/gouhuo
+StateDirectory=gouhuo
+StateDirectoryMode=0700
+UMask=0077
+
+# 服务端收到 SIGTERM 会收好存档、以 0 退出，正常不到一秒。
+# on-failure：自己崩了就拉起来，systemctl stop 停的不拉。
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+
+# 一条连接占好几个文件描述符；服务端启动时会把软上限提到这个硬上限。
+LimitNOFILE=65536
+
+# 它只需要：两个网络端口、自己的数据目录。别的都收走。
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# 默认端口 20800 不需要任何特权。想用 1024 以下的端口，把下面这行改成
+# CapabilityBoundingSet=CAP_NET_BIND_SERVICE 并加一行
+# AmbientCapabilities=CAP_NET_BIND_SERVICE。
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
