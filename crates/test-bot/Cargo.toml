@@ -18,6 +18,10 @@ voice-core = { workspace = true, features = ["pipeline"] }
 latency-probe = { path = "../latency-probe" }
 serde_json = "1"
 
+[target.'cfg(unix)'.dependencies]
+# Raises the open-file limit for hundreds of light bots.
+libc = "0.2"
+
 [dev-dependencies]
 server = { path = "../server" }
 transport.workspace = true

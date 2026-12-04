@@ -43,7 +43,14 @@ impl Default for Impairment {
 }
 
 impl Impairment {
-    fn blocked(self, elapsed: Duration, up: bool) -> bool {
+    /// True when no packet would be dropped, delayed or blocked.
+    pub fn is_clean(self) -> bool {
+        self.netem.loss == 0.0
+            && self.netem.owd_ms == 0.0
+            && self.netem.jitter_ms == 0.0
+            && self.outage_for.is_zero()
+    }
+    pub(crate) fn blocked(self, elapsed: Duration, up: bool) -> bool {
         elapsed >= self.outage_at
             && elapsed.saturating_sub(self.outage_at) < self.outage_for
             && (self.direction == Direction::Both
@@ -63,16 +70,18 @@ pub struct Counters {
     pub send_errors: AtomicU64,
 }
 
-struct Schedule {
+/// One direction of seeded loss, delay and jitter. The full bots drive it
+/// from the UDP proxy thread; the light load bots poll it inline.
+pub(crate) struct Schedule {
     rng: Rng,
     cfg: NetemConfig,
     queue: BTreeMap<(Instant, u64), (Vec<u8>, SocketAddr)>,
     serial: u64,
-    counters: Arc<Counters>,
+    pub(crate) counters: Arc<Counters>,
 }
 
 impl Schedule {
-    fn new(cfg: NetemConfig, counters: Arc<Counters>) -> Self {
+    pub(crate) fn new(cfg: NetemConfig, counters: Arc<Counters>) -> Self {
         Self {
             rng: Rng::new(cfg.seed),
             cfg,
@@ -81,7 +90,7 @@ impl Schedule {
             counters,
         }
     }
-    fn delay(&mut self) -> Option<Duration> {
+    pub(crate) fn delay(&mut self) -> Option<Duration> {
         if self.rng.next_f64() < self.cfg.loss {
             return None;
         }
@@ -89,7 +98,8 @@ impl Schedule {
             (self.cfg.owd_ms + self.cfg.jitter_ms * self.rng.next_gaussian()).clamp(0.0, 5000.0);
         Some(Duration::from_secs_f64(ms / 1000.0))
     }
-    fn push(&mut self, bytes: &[u8], dest: SocketAddr, blocked: bool) {
+    /// Returns whether the packet was queued for delivery.
+    pub(crate) fn push(&mut self, bytes: &[u8], dest: SocketAddr, blocked: bool) -> bool {
         self.counters.accepted.fetch_add(1, Ordering::Relaxed);
         self.counters
             .accepted_bytes
@@ -99,19 +109,20 @@ impl Schedule {
         let delay = self.delay();
         if blocked || delay.is_none() {
             self.counters.dropped.fetch_add(1, Ordering::Relaxed);
-            return;
+            return false;
         }
         if self.queue.len() >= QUEUE_LIMIT {
             self.counters.overflow.fetch_add(1, Ordering::Relaxed);
-            return;
+            return false;
         }
         self.serial = self.serial.wrapping_add(1);
         self.queue.insert(
             (Instant::now() + delay.unwrap(), self.serial),
             (bytes.to_vec(), dest),
         );
+        true
     }
-    fn deliver(&mut self, socket: &UdpSocket, blocked: bool) {
+    pub(crate) fn deliver(&mut self, socket: &UdpSocket, blocked: bool) {
         while self
             .queue
             .first_key_value()
