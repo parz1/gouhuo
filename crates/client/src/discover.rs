@@ -14,9 +14,11 @@ use client_core::address::JoinPage;
 use protocol::{Discovery, DiscoveryError, DISCOVERY_PATH};
 
 /// 说明最长多少字节。正常的只有一百多字节；再长就不是我们的东西了，别往内存里灌。
+#[cfg_attr(not(windows), allow(dead_code))]
 const MAX_BODY: usize = 8 * 1024;
 
 /// 解析、连接、发、收各等多久（毫秒）。用户正盯着「正在查找」这几个字。
+#[cfg_attr(not(windows), allow(dead_code))]
 const TIMEOUT_MS: i32 = 5000;
 
 #[derive(Debug)]
@@ -24,6 +26,7 @@ pub enum FetchError {
     /// 连不上、证书不对、超时 —— 系统没告诉我们更多。
     Unreachable,
     /// 连上了，但那个路径上没有东西（不是 200）。
+    #[cfg_attr(not(windows), allow(dead_code))]
     NoPage(u32),
     /// 有东西，但不是篝火的说明。
     Invalid(DiscoveryError),

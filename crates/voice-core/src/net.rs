@@ -167,7 +167,7 @@ mod tests {
         let (burst, buffer_detail) = (2_000, format!("请求 SO_RCVBUF={DEFAULT_RECV_BUFFER} 字节"));
         #[cfg(target_os = "linux")]
         let (burst, buffer_detail) = {
-            let actual = linux_recv_buffer_size(&sink);
+            let actual = unix_recv_buffer_size(&sink);
             // Linux 按 skb 的内存占用计费，120 字节负载不等于只占 120 字节缓冲。
             // 每包留 4 KiB，再只使用一半容量；这远高于小回环包的常见内核开销。
             // getsockopt 返回的是内核计费容量；若用 setsockopt 请求缓冲，Linux 会先
@@ -175,7 +175,15 @@ mod tests {
             let burst = (actual / 4096 / 2).clamp(1, 2_000);
             (burst, format!("实际 SO_RCVBUF={actual} 字节"))
         };
-        #[cfg(not(any(windows, target_os = "linux")))]
+        #[cfg(target_os = "macos")]
+        let (burst, buffer_detail) = {
+            let actual = unix_recv_buffer_size(&sink);
+            // XNU 按 mbuf 计费：每个数据报连同来源地址各占一个小 mbuf。
+            // 每包留 1 KiB，再只用一半容量。
+            let burst = (actual / 1024 / 2).clamp(1, 2_000);
+            (burst, format!("实际 SO_RCVBUF={actual} 字节"))
+        };
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         let (burst, buffer_detail) = (32, "平台默认接收缓冲".to_owned());
         for _ in 0..burst {
             tx.send_to(&packet, addr).unwrap();
@@ -192,8 +200,8 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "linux")]
-    fn linux_recv_buffer_size(sock: &UdpSocket) -> usize {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn unix_recv_buffer_size(sock: &UdpSocket) -> usize {
         use std::os::fd::AsRawFd;
 
         let mut value: libc::c_int = 0;
@@ -231,18 +239,34 @@ mod tests {
     fn linux_buffer_request_changes_the_kernel_socket_option() {
         let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
         set_recv_buffer(&sock, 4096).unwrap();
-        let small = linux_recv_buffer_size(&sock);
+        let small = unix_recv_buffer_size(&sock);
         // Linux doubles the requested capacity for bookkeeping, after clamping
         // it to rmem_max. Test the actual option, not an assumed 1 MB result.
         assert_eq!(small, 8192);
         set_recv_buffer(&sock, DEFAULT_RECV_BUFFER).unwrap();
-        let large = linux_recv_buffer_size(&sock);
+        let large = unix_recv_buffer_size(&sock);
         // Some container kernels do not expose rmem_max in /proc. Inspect the
         // real socket instead; a host cap may legitimately truncate the request.
         assert!(large >= small, "buffer shrank: {small} -> {large}");
         assert!(
             large <= DEFAULT_RECV_BUFFER * 2,
             "unexpected capacity: {large}"
+        );
+    }
+
+    /// macOS 不翻倍，读回来的就是请求值（上限是 kern.ipc.maxsockbuf，默认 8 MB）。
+    /// 盯的是「set_recv_buffer 真的设进去了」，不是哪个默认值。
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_buffer_request_changes_the_kernel_socket_option() {
+        let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        set_recv_buffer(&sock, 4096).unwrap();
+        assert_eq!(unix_recv_buffer_size(&sock), 4096);
+        set_recv_buffer(&sock, DEFAULT_RECV_BUFFER).unwrap();
+        assert_eq!(unix_recv_buffer_size(&sock), DEFAULT_RECV_BUFFER);
+        assert_eq!(
+            unix_recv_buffer_size(&bind_voice_socket("127.0.0.1:0").unwrap()),
+            DEFAULT_RECV_BUFFER
         );
     }
 

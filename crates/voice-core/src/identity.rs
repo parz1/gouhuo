@@ -37,8 +37,9 @@ use protocol::{base32, PublicKey};
 /// 导出文本的前缀。**故意写得很吓人** —— 用户一眼就该知道这串东西不能随便发。
 pub const EXPORT_PREFIX: &str = "gouhuo-secret-v1-";
 
-/// 磁盘文件的格式版本。换存储格式就 +1。
+/// 导出串与第一版磁盘文件共用的版本号。
 const FILE_VERSION: u8 = 1;
+const DISK_VERSION: u8 = if cfg!(windows) { FILE_VERSION } else { 2 };
 const SECRET_LEN: usize = 32;
 const CHECKSUM_LEN: usize = 2;
 
@@ -183,8 +184,15 @@ impl Identity {
     /// 返回值里的 `bool` 表示**是不是新建的** —— 新建时上层必须提示用户导出备份，
     /// 因为 DPAPI 绑在当前 Windows 账户上，重装系统就解不开了。
     pub fn load_or_create(path: &Path) -> io::Result<(Self, bool)> {
-        match Self::load(path) {
-            Ok(identity) => Ok((identity, false)),
+        match std::fs::read(path) {
+            Ok(blob) => {
+                let identity = Self::from_blob(&blob)?;
+                #[cfg(not(windows))]
+                if blob.first() == Some(&FILE_VERSION) {
+                    identity.save(path)?;
+                }
+                Ok((identity, false))
+            }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let identity = Self::generate()?;
                 identity.save(path)?;
@@ -195,11 +203,14 @@ impl Identity {
     }
 
     pub fn load(path: &Path) -> io::Result<Self> {
-        let blob = std::fs::read(path)?;
-        let mut plain = unprotect(&blob)?;
+        Self::from_blob(&std::fs::read(path)?)
+    }
+
+    fn from_blob(blob: &[u8]) -> io::Result<Self> {
+        let mut plain = unprotect(blob)?;
 
         let expected = 1 + SECRET_LEN;
-        if plain.len() != expected || plain[0] != FILE_VERSION {
+        if plain.len() != expected || (plain[0] != DISK_VERSION && plain[0] != FILE_VERSION) {
             let version = plain.first().copied().unwrap_or(0);
             zeroize(&mut plain);
             return Err(io::Error::new(
@@ -220,7 +231,7 @@ impl Identity {
             std::fs::create_dir_all(dir)?;
         }
         let mut plain = Vec::with_capacity(1 + SECRET_LEN);
-        plain.push(FILE_VERSION);
+        plain.push(DISK_VERSION);
         plain.extend_from_slice(&self.signing.to_bytes());
         let blob = protect(&plain);
         zeroize(&mut plain);
@@ -228,9 +239,21 @@ impl Identity {
 
         // 先写临时文件再改名：中途断电不会留下一个半截的身份文件，
         // 那会让用户彻底失去身份而不是回到上一个状态。
-        let tmp = path.with_extension("key.tmp");
-        std::fs::write(&tmp, &blob)?;
-        std::fs::rename(&tmp, path)?;
+        #[cfg(windows)]
+        {
+            let tmp = path.with_extension("key.tmp");
+            std::fs::write(&tmp, &blob)?;
+            std::fs::rename(&tmp, path)?;
+        }
+        #[cfg(not(windows))]
+        {
+            use std::io::Write;
+
+            // 迁移和保存都用独立的临时文件；明文种子只对属主可读。
+            let mut tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
+            tmp.write_all(&blob)?;
+            tmp.persist(path)?;
+        }
         Ok(())
     }
 }
@@ -326,14 +349,51 @@ use dpapi::{protect, unprotect};
 /// 非 Windows 上不加密。目前只有 Windows 客户端，这条分支纯粹是为了
 /// 让测试和 CI 能在别的平台上跑通 —— 客户端上别的平台之前，这里必须换成
 /// 对应平台的密钥库（Keychain / Secret Service / Keystore），而不是就这么明文存着。
+///
+/// 不加密，但**完整性要跟 DPAPI 对齐**：DPAPI 的密文自带校验，改一个字节就解不开；
+/// 而任意 32 字节都是合法的 Ed25519 种子，明文直通的话，文件坏了一个字节会被
+/// 悄悄读成**另一个身份**。所以替身在明文后面挂一段摘要，对不上就拒绝。
+/// 这只防意外损坏，不防篡改 —— 没有密钥，改文件的人可以把摘要一起重算。
+#[cfg(not(windows))]
+const PLAIN_TAG_LEN: usize = 8;
+
+#[cfg(not(windows))]
+fn plain_tag(plain: &[u8]) -> [u8; PLAIN_TAG_LEN] {
+    use sha2::{Digest, Sha256};
+    // 带上域分隔，别跟导出串的校验和（同样是 SHA-256 截断）算出同一个值。
+    let digest = Sha256::new()
+        .chain_update(b"gouhuo identity file v1")
+        .chain_update(plain)
+        .finalize();
+    let mut out = [0u8; PLAIN_TAG_LEN];
+    out.copy_from_slice(&digest[..PLAIN_TAG_LEN]);
+    out
+}
+
 #[cfg(not(windows))]
 fn protect(plain: &[u8]) -> io::Result<Vec<u8>> {
-    Ok(plain.to_vec())
+    let mut blob = Vec::with_capacity(plain.len() + PLAIN_TAG_LEN);
+    blob.extend_from_slice(plain);
+    blob.extend_from_slice(&plain_tag(plain));
+    Ok(blob)
 }
 
 #[cfg(not(windows))]
 fn unprotect(cipher: &[u8]) -> io::Result<Vec<u8>> {
-    Ok(cipher.to_vec())
+    // 旧版主线只写版本和种子。v2 有自己的版本字节，截掉摘要也不会被当作旧文件。
+    if cipher.len() == 1 + SECRET_LEN && cipher[0] == FILE_VERSION {
+        return Ok(cipher.to_vec());
+    }
+    let damaged = || io::Error::new(io::ErrorKind::InvalidData, "身份文件损坏：校验不过");
+    let split = cipher
+        .len()
+        .checked_sub(PLAIN_TAG_LEN)
+        .ok_or_else(damaged)?;
+    let (plain, tag) = cipher.split_at(split);
+    if tag != plain_tag(plain) {
+        return Err(damaged());
+    }
+    Ok(plain.to_vec())
 }
 
 #[cfg(test)]
@@ -514,9 +574,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
-    // 字节篡改的完整性保护来自 DPAPI；非 Windows 的测试替身只复制明文，
-    // 任意 32 字节种子都是合法密钥，不具备这条保证。
-    #[cfg(windows)]
+    // 任意 32 字节种子都是合法密钥，所以「文件坏了」只能靠存储层的校验发现：
+    // Windows 上是 DPAPI，其他平台是替身挂的摘要。
     #[test]
     fn corrupted_file_is_rejected_not_silently_accepted() {
         let path = temp_path("corrupt");
@@ -532,6 +591,79 @@ mod tests {
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
+    #[cfg(not(windows))]
+    #[test]
+    fn legacy_plain_identity_is_migrated_without_changing_the_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("identity.key");
+        let key = SigningKey::from_bytes(&[7; SECRET_LEN]);
+        let mut legacy = vec![FILE_VERSION];
+        legacy.extend_from_slice(&key.to_bytes());
+
+        // 主线的裸种子，以及此前 PR 写出的带摘要 v1，都迁移到同一个 v2。
+        for blob in [legacy.clone(), protect(&legacy).unwrap()] {
+            std::fs::write(&path, &blob).unwrap();
+            let expected = PublicKey(key.verifying_key().to_bytes());
+            assert_eq!(Identity::load(&path).unwrap().public_key(), expected);
+            assert_eq!(std::fs::read(&path).unwrap(), blob);
+            let (identity, created) = Identity::load_or_create(&path).unwrap();
+            assert!(!created);
+            assert_eq!(identity.public_key(), expected);
+            let migrated = std::fs::read(&path).unwrap();
+            assert_eq!(migrated[0], DISK_VERSION);
+            assert_eq!(migrated.len(), 1 + SECRET_LEN + PLAIN_TAG_LEN);
+            assert_eq!(
+                Identity::load_or_create(&path).unwrap().0.public_key(),
+                expected
+            );
+            assert_eq!(std::fs::read(&path).unwrap(), migrated);
+        }
+    }
+
+    /// 替身的校验要覆盖文件的每一个字节，以及截断和多出来的尾巴。
+    /// 只在非 Windows 上跑：DPAPI 密文的内部布局不归我们管，不逐字节断言它。
+    #[cfg(not(windows))]
+    #[test]
+    fn every_damaged_byte_of_the_plain_file_is_caught() {
+        let path = temp_path("corrupt-every-byte");
+        let _ = std::fs::remove_file(&path);
+        let id = Identity::generate().unwrap();
+        id.save(&path).unwrap();
+        let good = std::fs::read(&path).unwrap();
+        assert_eq!(good.len(), 1 + SECRET_LEN + PLAIN_TAG_LEN);
+
+        let mut damaged: Vec<Vec<u8>> = (0..good.len())
+            .map(|i| {
+                let mut blob = good.clone();
+                blob[i] ^= 0x01;
+                blob
+            })
+            .collect();
+        damaged.push(good[..good.len() - 1].to_vec());
+        damaged.push(good[..1 + SECRET_LEN].to_vec());
+        damaged.push([good.as_slice(), &[0]].concat());
+        damaged.push(Vec::new());
+
+        for blob in damaged {
+            std::fs::write(&path, &blob).unwrap();
+            assert_eq!(
+                Identity::load(&path).unwrap_err().kind(),
+                io::ErrorKind::InvalidData,
+                "{} 字节的坏文件被读出来了",
+                blob.len()
+            );
+            assert_eq!(
+                Identity::load_or_create(&path).unwrap_err().kind(),
+                io::ErrorKind::InvalidData
+            );
+            assert_eq!(std::fs::read(&path).unwrap(), blob, "不能覆盖坏的身份文件");
+        }
+
+        std::fs::write(&path, &good).unwrap();
+        assert_eq!(Identity::load(&path).unwrap().public_key(), id.public_key());
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
     #[test]
     fn malformed_file_is_rejected_without_replacing_the_identity() {
         let path = temp_path("malformed");
@@ -542,7 +674,7 @@ mod tests {
         for plain in [
             vec![FILE_VERSION; SECRET_LEN],
             vec![FILE_VERSION; SECRET_LEN + 2],
-            vec![FILE_VERSION + 1; SECRET_LEN + 1],
+            vec![DISK_VERSION + 1; SECRET_LEN + 1],
         ] {
             let blob = protect(&plain).unwrap();
             std::fs::write(&path, &blob).unwrap();

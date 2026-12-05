@@ -5785,6 +5785,7 @@ dependencies = [
  "protocol",
  "sha2",
  "sonora",
+ "tempfile",
  "voice-types",
  "windows",
  "windows-sys 0.59.0",
