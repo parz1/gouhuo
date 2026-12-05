@@ -48,6 +48,9 @@ sonora = { workspace = true, optional = true }
 # Unix socket 选项；服务端不依赖任何音频后端。
 libc = "0.2"
 
+[target.'cfg(not(windows))'.dependencies]
+tempfile = "3"
+
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
     "Win32_Devices_FunctionDiscovery",
