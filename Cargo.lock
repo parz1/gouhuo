@@ -5299,6 +5299,7 @@ dependencies = [
  "client-core",
  "client-runtime",
  "latency-probe",
+ "libc",
  "protocol",
  "serde_json",
  "server",

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pub mod audio;
+pub mod light;
 pub mod network;
 
 use client_core::{Client, Event};
@@ -27,7 +28,24 @@ pub struct Config {
     pub silent: bool,
     pub gain: f32,
     pub impairment: Impairment,
+    /// Create `room` when no channel has that name (needs the member role an
+    /// invitation code grants). Bots that created a room delete it on exit.
+    pub create_room: bool,
+    /// Leave rooms this run created on the server.
+    pub keep_room: bool,
+    /// Spread bots round-robin over `room-1` .. `room-N`; 1 uses `room` as is.
+    pub rooms: usize,
+    /// Delay between bot starts. A room's creator waits this long per bot
+    /// for the others to finish before it deletes the room.
+    pub ramp: Duration,
 }
+
+/// Bots in one process running the full client runtime (audio threads,
+/// jitter buffers, decoders); see [`light`] for the load-generator limit.
+pub const MAX_BOTS: usize = 256;
+/// The server stores at most 128 channels including its root.
+pub const MAX_ROOMS: usize = 127;
+const ROOM_TIMEOUT: Duration = Duration::from_secs(5);
 
 impl Config {
     pub fn new(invite: String) -> Self {
@@ -42,11 +60,28 @@ impl Config {
             silent: false,
             gain: 1.0,
             impairment: Impairment::default(),
+            create_room: true,
+            keep_room: false,
+            rooms: 1,
+            ramp: Duration::from_millis(100),
         }
     }
     pub fn validate(&self) -> io::Result<()> {
+        self.validate_up_to(MAX_BOTS)
+    }
+    pub(crate) fn validate_up_to(&self, max_bots: usize) -> io::Result<()> {
         let n = self.impairment.netem;
-        if !(1..=256).contains(&self.count)
+        if !(1..=MAX_ROOMS).contains(&self.rooms)
+            || self.rooms > self.count
+            || (self.rooms > 1 && self.room.is_none())
+            || self.ramp > Duration::from_secs(1)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "rooms must be within 1..127 and at most count, need a room name, and ramp at most 1 s",
+            ));
+        }
+        if !(1..=max_bots).contains(&self.count)
             || self.seconds.is_zero()
             || self.seconds.as_secs_f64() > 86400.0
             || !self.gain.is_finite()
@@ -76,6 +111,109 @@ fn send(tx: &mpsc::SyncSender<Value>, value: Value) -> io::Result<()> {
         .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "diagnostic output closed"))
 }
 
+/// The room bot `index` joins: `room`, or `room-K` with several rooms.
+pub fn room_name(cfg: &Config, index: usize) -> Option<String> {
+    let room = cfg.room.as_ref()?;
+    Some(if cfg.rooms > 1 {
+        format!("{room}-{}", index % cfg.rooms + 1)
+    } else {
+        room.clone()
+    })
+}
+
+pub(crate) struct Room {
+    pub id: u32,
+    /// This bot asked the server to create it, so it also removes it.
+    pub created: bool,
+}
+
+/// Joins the bot's room. The first bot assigned to a missing room creates
+/// it; the others wait for that channel instead of racing to create copies.
+pub(crate) fn enter_room(
+    client: &Client,
+    cfg: &Config,
+    index: usize,
+    stop: &AtomicBool,
+) -> io::Result<Option<Room>> {
+    let Some(name) = room_name(cfg, index) else {
+        return Ok(None);
+    };
+    let creator = cfg.create_room && index < cfg.rooms;
+    let deadline = Instant::now() + ROOM_TIMEOUT;
+    let mut created = false;
+    let id = loop {
+        match channel(client, &name) {
+            Ok(id) => break id,
+            Err(e) if e.kind() == io::ErrorKind::NotFound && cfg.create_room => {
+                if creator && !created {
+                    if !client.roster().can_create_channel() {
+                        return Err(io::Error::new(
+                            io::ErrorKind::PermissionDenied,
+                            "this invitation may not create rooms; use an existing channel",
+                        ));
+                    }
+                    client.create_channel(&name, 0);
+                    created = true;
+                }
+            }
+            Err(e) => return Err(e),
+        }
+        if stop.load(Ordering::Relaxed) || Instant::now() >= deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "room did not appear on the server",
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    let room = Room { id, created };
+    client.join_channel(id);
+    let deadline = Instant::now() + ROOM_TIMEOUT;
+    while client.roster().my_channel() != id {
+        if stop.load(Ordering::Relaxed) || Instant::now() >= deadline {
+            // The caller still owns the room it created and must remove it.
+            remove_room(client, cfg, &room, Duration::ZERO, stop);
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "channel join was not confirmed",
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(Some(room))
+}
+
+/// Deletes a room this bot created, after the other bots left or `wait`
+/// passed: deleting earlier would move them to the root channel mid-run.
+pub(crate) fn remove_room(
+    client: &Client,
+    cfg: &Config,
+    room: &Room,
+    wait: Duration,
+    stop: &AtomicBool,
+) {
+    if !room.created || cfg.keep_room {
+        return;
+    }
+    let me = client.session_id();
+    let deadline = Instant::now() + wait;
+    while Instant::now() < deadline
+        && !stop.load(Ordering::Relaxed)
+        && client
+            .roster()
+            .users_in(room.id)
+            .iter()
+            .any(|u| u.session_id != me)
+    {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    client.delete_channel(room.id);
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while client.roster().channels.contains_key(&room.id) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn channel(client: &Client, room: &str) -> io::Result<u32> {
     let roster = client.roster();
     if let Ok(id) = room.parse::<u32>() {
@@ -84,12 +222,10 @@ fn channel(client: &Client, room: &str) -> io::Result<u32> {
         }
     }
     let mut found = roster.channels.values().filter(|c| c.name == room);
-    let id = found.next().map(|c| c.id).ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::NotFound,
-            "room must name an existing channel or ID",
-        )
-    })?;
+    let id = found
+        .next()
+        .map(|c| c.id)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no channel has this name or ID"))?;
     if found.next().is_some() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -157,24 +293,13 @@ pub fn run_bot(
         }
     };
     let handle = runtime.handle();
+    let mut room = None;
     let outcome = (|| {
-        if let Some(room) = &cfg.room {
-            let id = channel(&client, room)?;
-            client.join_channel(id);
-            let deadline = Instant::now() + Duration::from_secs(5);
-            while client.roster().my_channel() != id {
-                if stop.load(Ordering::Relaxed) {
-                    return Ok(());
-                }
-                if Instant::now() >= deadline {
-                    return Err(io::Error::new(
-                        io::ErrorKind::TimedOut,
-                        "channel join was not confirmed",
-                    ));
-                }
-                std::thread::sleep(Duration::from_millis(10));
-            }
-        }
+        room = match enter_room(&client, &cfg, index, &stop) {
+            // Another bot already failed and reported why; do not add noise.
+            Err(_) if stop.load(Ordering::Relaxed) => return Ok(()),
+            entered => entered?,
+        };
         handle.set_mode(if cfg.silent {
             TransmitMode::PushToTalk
         } else if cfg.echo {
@@ -258,6 +383,12 @@ pub fn run_bot(
         }
         Ok(())
     })();
+    if let Some(room) = &room {
+        // Bots start `ramp` apart and run equally long, so the last one ends
+        // about `ramp * count` after the creator.
+        let wait = cfg.ramp * cfg.count as u32 + Duration::from_secs(2);
+        remove_room(&client, &cfg, room, wait, &stop);
+    }
     client.disconnect();
     handle.shutdown();
     if !runtime.wait_stopped(Duration::from_secs(2)) {

@@ -189,6 +189,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: 压测退出码与结果汇总回归
+        run: python3 -m unittest discover -s scripts -p test_bot_stress_summary.py -v
       - name: 安装 Opus 构建工具
         run: |
           sudo apt-get update
