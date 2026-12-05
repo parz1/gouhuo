@@ -116,10 +116,23 @@ cargo run --release -p server --bin gouhuo-server
 
 ### Linux 单文件服务端
 
-Linux x86_64 静态服务端的打包脚本与后续 Release 资产流程已加入仓库。
-可从源码运行 `bash packaging/linux/build.sh`，生成 musl 静态二进制压缩包及 SHA-256 校验文件；
-已有 Release 是否带此资产，以实际下载列表为准。构建与部署步骤见
-[Linux 服务端说明](packaging/linux/README.md)。它不需要运行时动态库，仍需放行 TCP/UDP 20800 并保留数据目录。
+不想装 Docker 的话，VPS 上放一个文件就能跑：Release 里的
+`gouhuo-server-<版本>-linux-x64-musl.tar.gz` 是 x86_64 的 musl 静态二进制，不依赖 glibc
+或任何动态库。已有 Release 是否带此资产，以实际下载列表为准；也可以从源码
+`bash packaging/linux/build.sh` 自己打。
+
+```bash
+tar -xzf gouhuo-server-<版本>-linux-x64-musl.tar.gz
+GOUHUO_HOST=你的公网IP或域名 ./gouhuo-server        # 试一下，Ctrl+C 停
+```
+
+长期运行用包里带的 systemd 单元：专用账号、开机自启、崩了自动拉起、`systemctl stop`
+干净停机。下载校验、systemd 安装、防火墙、备份、升级回退的完整步骤见
+[Linux 服务端说明](packaging/linux/README.md)。跟 Docker 一样要放行 TCP/UDP 20800，
+数据目录（里面有 TLS 私钥）要留着。
+
+在 Linux / macOS 上，服务端收到 SIGTERM、SIGINT 或 SIGHUP 会收好存档、以 0 退出；
+新建的数据目录是 `0700`、里面的文件是 `0600`。
 
 ### 用 Docker 部署
 

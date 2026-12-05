@@ -39,3 +39,29 @@ Linux 环境：Docker Desktop Linux / WSL2 `6.6.87.2-microsoft-standard-WSL2`，
 ## 尚待现场验证
 
 Linux 服务端 + Windows 客户端的真实双机声卡通话、同城延迟与 Windows 服务端的公平对照、生产升级 / 回退，以及发布资产实际上传仍待完成。Docker 内的协议测试和合成声源不能替代这些项目；#14 应保持开放。#45 的原有 Linux 开发支持已在 0.3.0 中实现，本次补足 socket 设置和 IPv6 唤醒。
+
+## 2026-12-04 补充：当成 Unix 服务跑
+
+本轮在 macOS arm64 上完成，**没有 Linux 运行环境**（没有 Docker、没有 musl 交叉编译器）。
+下面「已验证」的都是 macOS 上真跑出来的；Linux 上的结果要等 redline 的 `linux-server` job
+和下一次标签构建。逐条命令和结果见仓库根目录的 `NOTES-issue-14.md`。
+
+实现：
+
+- 服务端接管 SIGTERM / SIGINT / SIGHUP：把存档的写前日志并回主库，以 0 退出。按设计容器里的
+  1 号进程也适用（装了处理函数，内核不会丢信号），`docker stop` 不必再依赖 `init: true`
+  —— 这一条没有实测，`compose.yaml` 里的 `init: true` 先留着。
+  启动者已经忽略的信号（`nohup`）不接管。
+- 进程 umask 设为 077：新建的数据目录 0700、文件 0600。旧版本留下的 0644 私钥、邀请码、
+  存档在启动时收紧为 0600 并记一行日志；已有的目录本身不动。
+- 文件描述符软上限提到硬上限（封顶 65536）；描述符耗尽时 `accept` 循环歇 100 ms，不再空转。
+- 建不了数据目录时，报错里带路径和 `GOUHUO_DATA` 的提示。
+- 发布包多带一个 systemd 单元 `gouhuo-server.service`；release 的 Linux job 在上传前解压
+  发布包、校验 SHA-256，并用 `packaging/linux/smoke.sh` 起一次、发 SIGTERM 停一次。
+
+已验证（macOS）：`crates/server/tests/service.rs` 起真二进制测信号、退出码、文件权限、
+重启后证书和邀请码不变，并把 `smoke.sh` 对本机构建跑一遍；x86_64-unknown-linux-musl
+目标的 Rust 代码通过类型检查和 Clippy（C 依赖没有编译）。
+
+未验证：musl 静态链接产物本身、Linux 上的测试结果、容器 1 号进程收 SIGTERM、
+systemd 单元在真 systemd 上的行为、Windows 构建。真机延迟对照仍未做。

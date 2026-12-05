@@ -12,6 +12,8 @@
 //!   状态机本身不知道有这一层。
 //! - [`voice`] —— UDP 转发。热路径，不碰 [`state`] 的规则，只问它
 //!   「这个人在哪个频道、那个频道里还有谁」。
+//! - [`service`] —— 在 Unix 主机上当长期服务跑要守的规矩：停机信号、
+//!   数据文件权限、描述符上限。别的平台上是空操作。
 //!
 //! 这条线划在这里是有代价的（`conn` 里要写一堆转接代码），换来的是：
 //! 「满了之后管理员还进不进得来」这种问题，答案在一个 20 行的函数里，
@@ -19,6 +21,7 @@
 
 pub mod conn;
 mod control_io;
+pub mod service;
 pub mod state;
 pub mod store;
 pub mod voice;
@@ -42,6 +45,10 @@ pub fn accept_loop(
             Ok(sock) => sock,
             Err(e) => {
                 eprintln!("accept 失败：{e}");
+                // 描述符用完时 accept 会立刻再失败，不歇一下就是空转。
+                if let Some(pause) = service::accept_backoff(&e) {
+                    std::thread::sleep(pause);
+                }
                 continue;
             }
         };

@@ -26,6 +26,12 @@
 //! 还没有管理员的时候，启动时会多打一条**管理员链接**。自己用它连进去就成了
 //! 管理员（按公钥记进存档），链接随即作废。管理员身份丢了（重装系统又没导出
 //! 身份）的话，带上 `--new-admin-link` 启动，会再发一条。
+//!
+//! # 在 Linux 上当服务跑
+//!
+//! 收到 SIGTERM / SIGINT / SIGHUP 会把存档收好再以 0 退出（收存档失败时返回 1），所以 systemd 的
+//! `stop`、`docker stop`（哪怕它是容器里的 1 号进程）都是立刻、干净地停。
+//! 数据目录和里面的文件只有运行账号能读（0700 / 0600）。见 `server::service`。
 
 use std::fs;
 use std::io;
@@ -37,6 +43,7 @@ use std::time::Duration;
 use protocol::control::Role;
 use protocol::Invite;
 use server::conn::Hub;
+use server::service;
 use server::state::{Config, Server};
 use server::store::Store;
 use transport::{server_config, ServerCert};
@@ -65,11 +72,79 @@ const STORE_FILE: &str = "gouhuo.db";
 /// 看门狗多久扫一次。比 `IDLE_TIMEOUT` 小一个数量级就够了。
 const SWEEP_INTERVAL: Duration = Duration::from_secs(3);
 
+/// 数据目录里不该被别的账号读到的文件：TLS 私钥、邀请码、存档
+/// （里面有管理员链接）和 SQLite 给存档配的两个旁文件。
+const PRIVATE_FILES: [&str; 5] = [
+    "server.key.der",
+    "invite-code.txt",
+    STORE_FILE,
+    "gouhuo.db-wal",
+    "gouhuo.db-shm",
+];
+
 fn main() {
-    if let Err(e) = run() {
-        eprintln!("启动失败：{e}");
-        std::process::exit(1);
+    // 这两行必须最先跑：信号屏蔽字要在起任何线程之前设好（之后的线程才会继承），
+    // umask 要在建任何文件之前设好。非 Unix 平台上都是空操作。
+    #[cfg(unix)]
+    let stop = service::StopSignals::block();
+    service::harden_process();
+
+    let running = match start() {
+        Ok(running) => running,
+        Err(e) => fail(e),
+    };
+    #[cfg(unix)]
+    if let Err(e) = stop.and_then(|stop| stop_on_signal(stop, Arc::clone(&running.hub))) {
+        fail(e);
     }
+    server::accept_loop(running.listener, running.tls_config, running.hub);
+}
+
+fn fail(e: io::Error) -> ! {
+    eprintln!("启动失败：{e}");
+    std::process::exit(1);
+}
+
+/// 起好了、只差开始接连接的服务端。
+struct Running {
+    listener: TcpListener,
+    tls_config: Arc<rustls::ServerConfig>,
+    hub: Arc<Hub>,
+}
+
+/// 等停机信号，到了就把存档收好、以 0 退出。
+///
+/// 不通知在线的人：连接随进程一起断，客户端把「没说再见就断了」当成网络问题
+/// 自动重连（见协议里 `Goodbye` 的说明）—— 对「服务器重启」正是想要的行为。
+#[cfg(unix)]
+fn stop_on_signal(stop: service::StopSignals, hub: Arc<Hub>) -> io::Result<()> {
+    use std::io::Write;
+
+    std::thread::Builder::new()
+        .name("gouhuo-signal".into())
+        .spawn(move || {
+            // 这个线程里**不能 panic**：它死了，停机信号就再也没人接了。
+            // 所以不用 println!（终端没了的时候它会 panic），写不出去就算了。
+            let mut log = io::stderr();
+            let code = match stop.wait() {
+                Ok(signal) => {
+                    let _ = writeln!(log, "收到 {signal}，正在停止");
+                    0
+                }
+                Err(e) => {
+                    let _ = writeln!(log, "等不了停机信号（{e}），退出");
+                    1
+                }
+            };
+            match hub.checkpoint_store() {
+                Ok(_state) => std::process::exit(code),
+                Err(e) => {
+                    let _ = writeln!(log, "停止前收存档失败：{e}");
+                    std::process::exit(1);
+                }
+            }
+        })?;
+    Ok(())
 }
 
 #[cfg(feature = "web")]
@@ -109,7 +184,7 @@ mod web {
     }
 }
 
-fn run() -> io::Result<()> {
+fn start() -> io::Result<Running> {
     let port = env_parse("GOUHUO_PORT", DEFAULT_PORT)?;
     let max_users = env_parse("GOUHUO_MAX_USERS", 20usize)?;
     let web_address = std::env::var("GOUHUO_WEB_LISTEN")
@@ -134,7 +209,28 @@ fn run() -> io::Result<()> {
     }
     let data_dir =
         PathBuf::from(std::env::var("GOUHUO_DATA").unwrap_or_else(|_| "./gouhuo-data".to_string()));
-    fs::create_dir_all(&data_dir)?;
+    fs::create_dir_all(&data_dir).map_err(|e| {
+        io::Error::other(format!(
+            "建不了数据目录 {}：{e}\n  换一个运行账号能写的位置：GOUHUO_DATA=路径",
+            data_dir.display()
+        ))
+    })?;
+    // 新建的文件靠 umask（见 main）；这里管旧版本留下来的、别的账号也能读的那些。
+    for name in PRIVATE_FILES {
+        let path = data_dir.join(name);
+        match service::tighten_private_file(&path) {
+            Ok(false) => {}
+            Ok(true) => eprintln!(
+                "{} 原先别的账号也能读，已改成只有运行账号能读写",
+                path.display()
+            ),
+            Err(e) => eprintln!(
+                "⚠ {} 别的账号也能读，而且改不了它的权限（{e}）。手动执行：chmod 600 {}",
+                path.display(),
+                path.display()
+            ),
+        }
+    }
 
     let (cert, cert_is_new) = ServerCert::load_or_create(&data_dir)?;
     let (invite_code, code_is_new) = load_or_create_invite_code(&data_dir)?;
@@ -230,8 +326,11 @@ fn run() -> io::Result<()> {
             .spawn(move || hub.run_voice())?;
     }
 
-    server::accept_loop(listener, tls_config, hub);
-    Ok(())
+    Ok(Running {
+        listener,
+        tls_config,
+        hub,
+    })
 }
 
 /// 读邀请码，没有就生成一个。返回 `(码, 是不是新生成的)`。

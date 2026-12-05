@@ -77,6 +77,15 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
       - name: 构建并检查 Linux 静态服务端
         run: bash packaging/linux/build.sh
+      # 挂到 Release 上的是压缩包，所以验的也是压缩包里解出来的那个文件：
+      # 校验和对得上、能监听、数据文件只有自己能读、收到 SIGTERM 以 0 退出。
+      - name: 解压发布包试跑一次
+        run: |
+          (cd target/installer && sha256sum -c ./*-linux-x64-musl.tar.gz.sha256)
+          mkdir "$RUNNER_TEMP/smoke"
+          tar -xzf target/installer/*-linux-x64-musl.tar.gz -C "$RUNNER_TEMP/smoke"
+          test -f "$RUNNER_TEMP/smoke/gouhuo-server.service"
+          bash packaging/linux/smoke.sh "$RUNNER_TEMP/smoke/gouhuo-server" "$RUNNER_TEMP/smoke/backup.sh"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-server

@@ -406,6 +406,25 @@ impl Hub {
         }
     }
 
+    /// 停机前把存档收好，见 [`Store::checkpoint`]。没带存档就什么都不做。
+    ///
+    /// 拿锁的顺序跟 [`Hub::mutate`] 一样（先 `state` 后 `store`），所以不会
+    /// 切在一次写库中间。**中毒的锁照拿**：这是停机路径，别的线程 panic 过
+    /// 不该让进程停不下来。
+    /// 调用方持有返回的状态锁直到退出，以免有新提交又写进 WAL。
+    pub fn checkpoint_store(&self) -> Result<impl Drop + '_, crate::store::StoreError> {
+        use std::sync::PoisonError;
+
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(store) = &self.store {
+            store
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .checkpoint()?;
+        }
+        Ok(state)
+    }
+
     pub fn user_count(&self) -> usize {
         self.state.lock().expect("state poisoned").user_count()
     }

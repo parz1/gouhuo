@@ -43,6 +43,8 @@ cp "$binary" "$stage/gouhuo-server"
 chmod 755 "$stage/gouhuo-server"
 cp LICENSES/MPL-2.0.txt "$stage/LICENSE"
 cp packaging/linux/README.md "$stage/README.md"
-tar -czf "target/installer/$name.tar.gz" -C "$stage" gouhuo-server LICENSE README.md
+cp packaging/linux/gouhuo-server.service "$stage/gouhuo-server.service"
+cp packaging/linux/backup.sh "$stage/backup.sh"
+tar -czf "target/installer/$name.tar.gz" -C "$stage" gouhuo-server LICENSE README.md gouhuo-server.service backup.sh
 (cd target/installer && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
 echo "Static Linux server: target/installer/$name.tar.gz"
