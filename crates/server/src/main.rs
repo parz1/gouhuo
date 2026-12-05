@@ -29,7 +29,7 @@
 //!
 //! # 在 Linux 上当服务跑
 //!
-//! 收到 SIGTERM / SIGINT / SIGHUP 会把存档收好再以 0 退出，所以 systemd 的
+//! 收到 SIGTERM / SIGINT / SIGHUP 会把存档收好再以 0 退出（收存档失败时返回 1），所以 systemd 的
 //! `stop`、`docker stop`（哪怕它是容器里的 1 号进程）都是立刻、干净地停。
 //! 数据目录和里面的文件只有运行账号能读（0700 / 0600）。见 `server::service`。
 
@@ -136,10 +136,13 @@ fn stop_on_signal(stop: service::StopSignals, hub: Arc<Hub>) -> io::Result<()> {
                     1
                 }
             };
-            if let Err(e) = hub.checkpoint_store() {
-                let _ = writeln!(log, "停止前收存档失败（不丢数据，下次启动会补上）：{e}");
+            match hub.checkpoint_store() {
+                Ok(_state) => std::process::exit(code),
+                Err(e) => {
+                    let _ = writeln!(log, "停止前收存档失败：{e}");
+                    std::process::exit(1);
+                }
             }
-            std::process::exit(code);
         })?;
     Ok(())
 }

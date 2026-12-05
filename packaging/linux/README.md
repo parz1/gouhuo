@@ -3,8 +3,8 @@
 发布包 `gouhuo-server-<版本>-linux-x64-musl.tar.gz` 面向 Linux x86_64。
 服务端静态链接 musl，不需要安装 Rust、glibc 或额外动态库 —— 一个文件，没有配置文件。
 
-包里有四样东西：`gouhuo-server`（就是它）、`gouhuo-server.service`（systemd 单元，
-长期运行时用）、`LICENSE`、这份说明。
+包里有服务端 `gouhuo-server`、systemd 单元 `gouhuo-server.service`、备份脚本
+`backup.sh`、`LICENSE` 和这份说明。
 
 想用 Docker 的话看[仓库 README 的 Docker 一节](https://github.com/parz1/gouhuo#用-docker-部署)，
 两种方式的数据格式一样。
@@ -49,6 +49,7 @@ sudo firewall-cmd --permanent --add-port=20800/tcp --add-port=20800/udp \
 ```bash
 sudo install -m 755 gouhuo-server /usr/local/bin/gouhuo-server
 sudo install -m 644 gouhuo-server.service /etc/systemd/system/gouhuo-server.service
+sudo install -m 755 backup.sh /usr/local/sbin/gouhuo-backup
 sudo useradd --system --user-group --home-dir /var/lib/gouhuo --shell /usr/sbin/nologin gouhuo
 echo "GOUHUO_HOST=你的公网IP或域名" | sudo tee /etc/gouhuo-server.env
 sudo systemctl daemon-reload
@@ -92,12 +93,15 @@ sudo journalctl -u gouhuo-server -n 40 --no-pager      # 邀请链接和管理�
 **备份**：停掉再打包整个目录。
 
 ```bash
-sudo systemctl stop gouhuo-server
-sudo tar -czf gouhuo-backup-$(date +%F).tar.gz -C /var/lib/gouhuo .
+sudo install -d -m 700 /var/backups/gouhuo
+sudo systemctl stop gouhuo-server &&
+  sudo /usr/local/sbin/gouhuo-backup /var/lib/gouhuo /var/backups/gouhuo
 sudo systemctl start gouhuo-server
 ```
 
-备份里有私钥，按私钥的规格保管。
+停机时如果数据库仍被占用，服务端会以 1 退出并在日志里提示保留 WAL。
+备份成功后脚本会打印归档路径。每次都会新建一个权限为 `0700` 的子目录，
+其中的 `backup.tar.gz` 权限为 `0600`。归档含有 TLS 私钥和邀请码。
 
 ## 升级、回退
 

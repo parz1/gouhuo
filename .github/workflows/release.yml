@@ -85,7 +85,7 @@ jobs:
           mkdir "$RUNNER_TEMP/smoke"
           tar -xzf target/installer/*-linux-x64-musl.tar.gz -C "$RUNNER_TEMP/smoke"
           test -f "$RUNNER_TEMP/smoke/gouhuo-server.service"
-          bash packaging/linux/smoke.sh "$RUNNER_TEMP/smoke/gouhuo-server"
+          bash packaging/linux/smoke.sh "$RUNNER_TEMP/smoke/gouhuo-server" "$RUNNER_TEMP/smoke/backup.sh"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-server

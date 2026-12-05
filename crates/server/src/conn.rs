@@ -411,17 +411,18 @@ impl Hub {
     /// 拿锁的顺序跟 [`Hub::mutate`] 一样（先 `state` 后 `store`），所以不会
     /// 切在一次写库中间。**中毒的锁照拿**：这是停机路径，别的线程 panic 过
     /// 不该让进程停不下来。
-    pub fn checkpoint_store(&self) -> Result<(), crate::store::StoreError> {
+    /// 调用方持有返回的状态锁直到退出，以免有新提交又写进 WAL。
+    pub fn checkpoint_store(&self) -> Result<impl Drop + '_, crate::store::StoreError> {
         use std::sync::PoisonError;
 
-        let Some(store) = &self.store else {
-            return Ok(());
-        };
-        let _state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        store
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .checkpoint()
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(store) = &self.store {
+            store
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .checkpoint()?;
+        }
+        Ok(state)
     }
 
     pub fn user_count(&self) -> usize {

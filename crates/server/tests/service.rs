@@ -250,6 +250,39 @@ fn sigterm_stops_the_server_with_exit_code_zero() {
 }
 
 #[test]
+fn sigterm_reports_a_busy_checkpoint_and_leaves_committed_data_recoverable() {
+    let data = DataDir::new("checkpoint-busy");
+    let mut server = start(&data, None);
+    let path = data.file("gouhuo.db");
+    let reader = rusqlite::Connection::open(&path).unwrap();
+    reader.execute_batch("BEGIN; SELECT * FROM meta;").unwrap();
+    let writer = rusqlite::Connection::open(&path).unwrap();
+    writer
+        .execute(
+            "INSERT INTO meta (key, value) VALUES ('checkpoint-test', 42)",
+            [],
+        )
+        .unwrap();
+    drop(writer);
+
+    server.signal("TERM");
+    assert_eq!(server.wait_for_exit().code(), Some(1));
+    let log = server.stderr.iter().collect::<Vec<_>>().join("\n");
+    assert!(log.contains("WAL"), "{log}");
+    assert!(!wal_is_empty(&data));
+    drop(reader);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    let value: i64 = db
+        .query_row(
+            "SELECT value FROM meta WHERE key='checkpoint-test'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(value, 42);
+}
+
+#[test]
 fn sigint_stops_the_server_with_exit_code_zero() {
     let data = DataDir::new("sigint");
     start(&data, None).stops_cleanly_on("INT");

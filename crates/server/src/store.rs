@@ -92,6 +92,7 @@ pub struct Store {
 #[derive(Debug)]
 pub enum StoreError {
     Sqlite(rusqlite::Error),
+    CheckpointBusy,
     /// 库是更新版本的服务端写的。**不能硬开**：旧代码不认得新表结构，
     /// 往里写只会把它写坏。
     TooNew {
@@ -104,6 +105,7 @@ impl std::fmt::Display for StoreError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             StoreError::Sqlite(e) => write!(f, "存档读写失败：{e}"),
+            StoreError::CheckpointBusy => f.write_str("数据库仍被占用，备份时请保留 WAL 文件"),
             StoreError::TooNew { found, known } => write!(
                 f,
                 "存档是更新版本的服务端写的（表结构 v{found}，这个版本只认得到 v{known}）。\
@@ -257,8 +259,12 @@ impl Store {
     /// 信号停掉的，连接没有机会正常关闭，日志就会一直留在 `gouhuo.db-wal` 里；
     /// 这时只拷走 `gouhuo.db` 一个文件做备份的人，会丢掉最近的封禁和角色改动。
     pub fn checkpoint(&mut self) -> Result<(), StoreError> {
-        self.conn
-            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        let busy: bool = self
+            .conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
+        if busy {
+            return Err(StoreError::CheckpointBusy);
+        }
         Ok(())
     }
 

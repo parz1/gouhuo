@@ -236,6 +236,12 @@ jobs:
         run: cargo test --locked -p voice-core --no-default-features net::tests
       - name: 静态二进制构建与检查
         run: bash packaging/linux/build.sh ${{ matrix.features }}
+      - name: 解包并验证发布产物
+        run: |
+          (cd target/installer && sha256sum -c ./*-linux-x64-musl.tar.gz.sha256)
+          mkdir "$RUNNER_TEMP/smoke"
+          tar -xzf target/installer/*-linux-x64-musl.tar.gz -C "$RUNNER_TEMP/smoke"
+          bash packaging/linux/smoke.sh "$RUNNER_TEMP/smoke/gouhuo-server" "$RUNNER_TEMP/smoke/backup.sh"
 
   # 延迟数字**不在这里测**。
   #

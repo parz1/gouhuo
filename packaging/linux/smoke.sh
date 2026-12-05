@@ -8,6 +8,7 @@
 set -euo pipefail
 
 binary=${1:?用法: smoke.sh <gouhuo-server 的路径>}
+backup=${2:-$(dirname "$0")/backup.sh}
 port=${GOUHUO_SMOKE_PORT:-20899}
 work=$(mktemp -d)
 pid=""
@@ -68,4 +69,12 @@ pid=""
 [[ "$code" == 0 ]] || fail "收到 SIGTERM 后的退出码是 $code，应为 0"
 grep -q 'SIGTERM' "$work/err.log" || fail "没有记录收到 SIGTERM"
 
-echo "smoke: 通过（监听、权限、SIGTERM 干净退出）"
+# 同一天做两次备份；即使启动者的 umask 宽松，私钥也只能由备份账号读取。
+archive=$(umask 022; bash "$backup" "$work/data" "$work")
+second=$(umask 022; bash "$backup" "$work/data" "$work")
+[[ "$archive" != "$second" && -f "$second" ]] || fail "重复备份覆盖了已有归档"
+[[ "$(mode_of "$(dirname "$archive")")" == 700 && "$(mode_of "$archive")" == 600 ]] ||
+  fail "备份目录或归档权限过宽"
+tar -xzOf "$archive" ./server.key.der | cmp - "$work/data/server.key.der" || fail "归档里的私钥不完整"
+
+echo "smoke: 通过（监听、权限、SIGTERM 干净退出、私有备份）"
