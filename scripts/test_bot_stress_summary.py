@@ -1,8 +1,11 @@
 """Guard against reconnect resets and exit races producing misleading totals."""
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from importlib.util import module_from_spec, spec_from_file_location
 
@@ -10,8 +13,34 @@ spec = spec_from_file_location("summary", Path(__file__).with_name("summarize-bo
 summary = module_from_spec(spec)
 spec.loader.exec_module(summary)
 
+spec = spec_from_file_location("stress", Path(__file__).with_name("bot-stress.py"))
+stress = module_from_spec(spec)
+spec.loader.exec_module(stress)
+
 
 class SummaryTests(unittest.TestCase):
+    def test_early_light_failure_keeps_summary_and_fails_batch_after_remaining_cases(self):
+        def spawn(executable, arguments, environment, directory, name):
+            if name == "server":
+                (directory / "server.stdout.log").write_text("gouhuo://j/abc")
+                code = "import time; time.sleep(30)"
+            elif directory.name == "1-clean":
+                (directory / "bots.jsonl").write_text('{"event":"error","error":"login failed"}\n')
+                code = "raise SystemExit(7)"
+            else:
+                code = "raise SystemExit(0)"
+            return subprocess.Popen([sys.executable, "-c", code])
+
+        args = ["stress", "--light", "--counts", "1,2", "--seconds", "2", "--sample-ms", "100",
+                "--server", sys.executable, "--bot", sys.executable]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(stress, "ROOT", Path(tmp)), \
+                patch.object(stress, "spawn", spawn), patch.object(sys, "argv", args):
+            self.assertEqual(stress.main(), 1)
+            results = json.loads(next(Path(tmp).rglob("summary.json")).read_text())
+            self.assertEqual([(r["mode"], r["exit_code"]) for r in results], [("light", 7), ("light", 0)])
+            self.assertEqual(results[0]["connected"], 0)
+            self.assertEqual(results[0]["errors"][0]["error"], "login failed")
+
     def test_resets_are_accumulated_and_exit_race_memory_is_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
             case = Path(tmp) / "1-clean"

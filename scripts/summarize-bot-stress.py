@@ -60,7 +60,7 @@ def summarize_light(result, rows, resources):
     return result
 
 
-def summarize(case):
+def summarize(case, mode=None):
     count, scenario = case.name.split("-", 1)
     count = int(count)
     rows = read_lines(case / "bots.jsonl")
@@ -74,7 +74,7 @@ def summarize(case):
               "voice_retries": sum(r.get("action") == "RetryVoice" for r in rows),
               "lost": sum(r.get("action") == "Lost" for r in rows),
               "recovered": sum(r.get("action") == "Recovered" for r in rows)}
-    if events["load_ready"] or any(r.get("light") for r in rows):
+    if mode == "light" or events["load_ready"] or events["load_sample"] or any(r.get("light") for r in rows):
         return summarize_light(result, rows, resources)
     bots = defaultdict(list)
     for row in rows:
@@ -132,7 +132,9 @@ def summarize(case):
 
 
 def report(run):
-    results = [summarize(p) for p in sorted(run.iterdir()) if p.is_dir() and (p / "status.json").exists()]
+    metadata = run / "metadata.json"
+    mode = read_json(metadata).get("mode") if metadata.exists() else None
+    results = [summarize(p, mode) for p in sorted(run.iterdir()) if p.is_dir() and (p / "status.json").exists()]
     results.sort(key=lambda r: (r["count"], r["scenario"]))
     (run / "summary.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     full = [r for r in results if r.get("mode") != "light"]

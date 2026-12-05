@@ -315,7 +315,9 @@ def run_case(case, count, scenario, options, server_exe, bot_exe):
             previous, previous_time = current, now
         status = {"bot_exit_code": bots.wait(), "measured_s": time.monotonic() - started}
         (case / "status.json").write_text(json.dumps(status), encoding="utf-8")
-        print(f"{count}-{scenario} completed (exit {status['bot_exit_code']})", flush=True)
+        if status["bot_exit_code"]:
+            raise RuntimeError(f"Bots exited with code {status['bot_exit_code']}")
+        print(f"{count}-{scenario} completed", flush=True)
     finally:
         stop(bots)
         stop(server)
