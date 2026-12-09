@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// 界面状态，按领域分成几个 global。
+//
+// 以前所有状态都挂在 App 根组件上，再一条条转发给首页、通话页、设置页：
+// 加一个设置项要改四处（子组件、App 声明、App 转发、Rust）。现在 Rust 直接
+// 读写 `app.global::<HomeState>()`，页面直接引用 `HomeState.xxx`，App 不再中转。
+//
+// 每个 global 只放一个页面或一个领域的东西；跨页面共用的放 Session。
+
+/// 首页下面那一排里的一个服务器。
+export struct ServerRow {
+    /// 在存下来的服务器里排第几。点它、移除它的时候原样传回去。
+    id: int,
+    name: string,
+    address: string,
+    /// 上次什么时候来的，拼好的字。
+    used: string,
+}
+
+/// 跨页面共用的：我是谁，连没连上。
+export global Session {
+    in-out property <string> nick;
+    in property <string> my-fingerprint;
+}
+
+/// 首页：回到上次的服务器，或者加入一个新的。
+///
+/// 「加入」要经过的几步在首页上原地换，不弹窗、不跳页：
+///
+///   输地址  →  （裸地址）核对指纹  →  （私人服务器）加入码  →  进去了
+///
+/// 每一步停在哪儿由 Rust 那边说了算（home-mode），界面只管把它画出来。
+/// 为什么要这几步、各自防的是什么，见 src/join.rs。
+export global HomeState {
+    // ---- 现在停在哪一步 ----
+    in-out property <bool> connecting: false;
+    /// 正在连的时候，具体在干什么（「正在查找加入页…」）。
+    in property <string> connect-stage;
+    /// 0 首页；1 输地址；2 要加入码；3 核对指纹；4 网络体检。
+    in-out property <int> home-mode: 0;
+
+    // ---- 上面那一大块说的是哪个服务器 ----
+    /// 有没有可说的：存过服务器，或者正在加入某一个。没有就直接是输地址的框。
+    in property <bool> has-hero: false;
+    in property <bool> has-servers: false;
+    /// 是存下来的第几个；-1 表示是个还没存过的（正在加入、或者刚失败的）。
+    in property <int> hero-id: -1;
+    in property <string> hero-name;
+    in property <string> hero-address;
+    in property <string> hero-used;
+    in property <[ServerRow]> other-servers;
+
+    // ---- 各一步要用的 ----
+    in-out property <string> address-input;
+    in property <string> address-hint;
+    in property <bool> address-bad: false;
+    in-out property <string> join-code;
+    /// 刚才给的加入码服务端不认。
+    in property <bool> code-rejected: false;
+    in property <string> trust-fingerprint;
+    in property <string> error-headline;
+    in property <string> error-advice;
+    /// 错在证书对不上：给一个「重新验证」的出路。
+    in property <bool> error-can-reverify: false;
+    /// 首页上那堆火的像素图，Rust 那边按画面大小画好。
+    in property <image> home-fire;
+    callback home-fire-resized(length, length);
+
+    // ---- 网络体检（home-mode 4）----
+    // 不进频道，只量这台电脑到这台服务器的 TCP / TLS / UDP。结果是一段能直接
+    // 复制给服主的文字。流程在 src/home.rs 的 begin_check，量法在 client-core::netcheck。
+    in property <bool> checking;
+    in property <string> check-stage;
+    in property <int> check-percent;
+    in property <string> check-headline;
+    /// 0 没结论、1 好、2 有波动、3 差。只管颜色。
+    in property <int> check-level;
+    in property <string> check-text;
+    in property <string> check-saved;
+    callback check-network();
+    callback cancel-check();
+    callback save-check();
+    callback close-check();
+
+    // ---- 动作 ----
+    /// 按一条邀请链接加入（点链接启动、别的实例转交过来的）。
+    callback join-link(string);
+    /// 加入存下来的第 n 个服务器。
+    callback join-saved(int);
+    /// 按 address-input 里输的东西加入。
+    callback join-address();
+    /// 地址框里的字变了：认一下是什么，更新下面那行提示。
+    callback address-edited(string);
+    /// 用户填好了加入码。
+    callback submit-code();
+    /// 用户核对过指纹了。
+    callback trust-server();
+    /// 不加入了（连到一半、问加入码、核对指纹时都能取消）。
+    callback cancel-join();
+    callback retry-join();
+    /// 证书对不上：重新取一次这台服务器的指纹。
+    callback reverify-server();
+    callback forget-server(int);
+}

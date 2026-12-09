@@ -148,7 +148,7 @@ pub(crate) fn spawn_fire(weak: slint::Weak<App>) {
         }
         if app.get_home_shown() {
             let frame = HOME_FIRE.with(|stage| stage.borrow_mut().advance(dt));
-            app.set_home_fire(frame);
+            app.global::<HomeState>().set_home_fire(frame);
         } else {
             let frame = CAMPFIRE.with(|stage| stage.borrow_mut().advance(dt));
             app.set_campfire_backdrop(frame);

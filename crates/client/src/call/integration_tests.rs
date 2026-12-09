@@ -34,7 +34,7 @@ use slint::{
 use voice_types::{TransmitMode, VoiceStats};
 
 use super::SlintAdapter;
-use crate::{App, Row, Seat, SeatGeometry};
+use crate::{App, HomeState, Row, Seat, SeatGeometry};
 
 struct TestPlatform(Rc<MinimalSoftwareWindow>);
 
@@ -448,7 +448,7 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     let recovering = project(&state, &snapshot, &roster, &volumes);
     apply(&app, &recovering, &image);
     SlintAdapter::apply_activity(&app, &recovering.audio);
-    assert!(app.get_connected() && !app.get_connecting());
+    assert!(app.get_connected() && !app.global::<HomeState>().get_connecting());
     assert!(!app.get_transmitting() && !app.get_input_available());
     assert_eq!(app.get_input_level(), 0.0);
     assert!(!app.get_udp_ok() && !app.get_udp_failed());

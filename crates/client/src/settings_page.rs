@@ -122,7 +122,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
         app.on_preview_cues(move || {
             let nick = weak
                 .upgrade()
-                .map(|app| app.get_nick().to_string())
+                .map(|app| app.global::<Session>().get_nick().to_string())
                 .unwrap_or_default();
             announce(&state, Chime::CameIn, &nick, true);
         });

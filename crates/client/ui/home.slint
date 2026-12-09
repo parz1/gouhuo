@@ -14,17 +14,8 @@
 // 为什么要这几步、各自防的是什么，见 src/join.rs。
 
 import { Theme, Btn, Field, Card, Notice } from "theme.slint";
+import { HomeState, Session } from "state.slint";
 import { ScrollView } from "std-widgets.slint";
-
-/// 首页下面那一排里的一个服务器。
-export struct ServerRow {
-    /// 在存下来的服务器里排第几。点它、移除它的时候原样传回去。
-    id: int,
-    name: string,
-    address: string,
-    /// 上次什么时候来的，拼好的字。
-    used: string,
-}
 
 /// 像素篝火。底图是 Rust 按这个框的大小画的，这里不插值地放大。
 component Fire inherits Rectangle {
@@ -47,69 +38,10 @@ component Fire inherits Rectangle {
 }
 
 export component Home inherits Rectangle {
-    // ---- 现在停在哪一步 ----
-    in property <bool> connecting;
-    /// 正在连的时候，具体在干什么（「正在查找加入页…」）。
-    in property <string> stage;
-    /// 0 首页；1 输地址；2 要加入码；3 核对指纹。
-    in-out property <int> mode;
-
-    // ---- 上面那一大块说的是哪个服务器 ----
-    /// 有没有可说的：存过服务器，或者正在加入某一个。没有就直接是输地址的框。
-    in property <bool> has-hero;
-    in property <bool> has-servers;
-    /// 是存下来的第几个；-1 表示是个还没存过的（正在加入、或者刚失败的）。
-    in property <int> hero-id: -1;
-    in property <string> hero-name;
-    in property <string> hero-address;
-    in property <string> hero-used;
-    in property <[ServerRow]> others;
-
-    // ---- 各一步要用的 ----
-    in-out property <string> address;
-    in property <string> address-hint;
-    in property <bool> address-bad;
-    in-out property <string> code;
-    /// 刚才给的加入码服务端不认。
-    in property <bool> code-rejected;
-    in property <string> fingerprint;
-    in property <string> error-headline;
-    in property <string> error-advice;
-    /// 错在证书对不上：给一个「重新验证」的出路。
-    in property <bool> can-reverify;
-
-    in-out property <string> nick;
-    in property <string> my-fingerprint;
-    in property <image> fire;
-
-    callback fire-resized(length, length);
-    callback join-saved(int);
-    callback join-address();
-    callback address-edited(string);
-    callback submit-code();
-    callback trust();
-    callback cancel();
-    callback retry();
-    callback reverify();
-    callback forget(int);
+    // 状态全在 HomeState 里（见 state.slint），这里只管画。
+    /// 点了「试麦」。设置页由 App 来开。
     callback open-settings();
-
-    // ---- 网络体检（mode 4）----
-    // 不进频道，只量这台电脑到这台服务器的 TCP / TLS / UDP。结果是一段能直接
-    // 复制给服主的文字。流程在 src/main.rs 的 begin_check，量法在 client-core::netcheck。
-    in property <bool> checking;
-    in property <string> check-stage;
-    in property <int> check-percent;
-    in property <string> check-headline;
-    /// 0 没结论、1 好、2 有波动、3 差。只管颜色。
-    in property <int> check-level;
-    in property <string> check-text;
-    in property <string> check-saved;
-    callback check-network();
-    callback cancel-check();
-    callback save-check();
-    callback close-check();
-    property <bool> report: !root.connecting && root.mode == 4;
+    property <bool> report: !HomeState.connecting && HomeState.home-mode == 4;
 
     /// 窗口多大。**由外面给，不自己量**：这里的布局要按它决定画不画那条火、
     /// 画多高，自己量自己的高度再去决定自己的高度，是个死循环。
@@ -117,19 +49,19 @@ export component Home inherits Rectangle {
     in property <length> window-height;
     /// 窄到左右并排放不下：火挪到上面变成一条。
     property <bool> narrow: root.window-width < 640px;
-    property <bool> form: !root.connecting && (root.mode == 1 || (root.mode == 0 && !root.has-hero));
-    property <bool> asking-code: !root.connecting && root.mode == 2;
-    property <bool> asking-trust: !root.connecting && root.mode == 3;
-    property <bool> idle: !root.connecting && root.mode == 0 && root.has-hero;
-    property <bool> failed: !root.connecting && root.mode != 4 && root.error-headline != "";
+    property <bool> form: !HomeState.connecting && (HomeState.home-mode == 1 || (HomeState.home-mode == 0 && !HomeState.has-hero));
+    property <bool> asking-code: !HomeState.connecting && HomeState.home-mode == 2;
+    property <bool> asking-trust: !HomeState.connecting && HomeState.home-mode == 3;
+    property <bool> idle: !HomeState.connecting && HomeState.home-mode == 0 && HomeState.has-hero;
+    property <bool> failed: !HomeState.connecting && HomeState.home-mode != 4 && HomeState.error-headline != "";
     /// 这个服务器没有名字，大字写的就是地址。
-    property <bool> untitled: root.hero-address == root.hero-name;
+    property <bool> untitled: HomeState.hero-address == HomeState.hero-name;
     /// 点了一次 ×、等第二次确认的那个服务器。-1 表示没有。
     /// 存着的可能有加入码，手滑移除了就得再找人要。
     property <int> forget-armed: -1;
     /// 下面那一排想要多高：标题 + 每个服务器一行 + 「加入新服务器」。
-    property <length> list-height: (root.others.length > 0 ? 30px : 0px)
-        + root.others.length * 50px + 58px;
+    property <length> list-height: (HomeState.other-servers.length > 0 ? 30px : 0px)
+        + HomeState.other-servers.length * 50px + 58px;
 
     // ---- 高度怎么分 ----
     //
@@ -140,33 +72,33 @@ export component Home inherits Rectangle {
     // 为什么要自己算而不交给布局：那一块里有会折行的字，布局估不准它要多高，
     // 交给它分的话，窗口一矮，按钮就被下面那一排盖住了。
     /// 上面那一大块至少要多高。按现在停在哪一步估的，宁可多估。
-    property <length> hero-need: root.report ? (root.checking ? 240px : 430px)
-        : root.failed ? (root.can-reverify ? (root.narrow ? 420px : 390px) : root.narrow ? 320px : 310px)
+    property <length> hero-need: root.report ? (HomeState.checking ? 240px : 430px)
+        : root.failed ? (HomeState.error-can-reverify ? (root.narrow ? 420px : 390px) : root.narrow ? 320px : 310px)
         : root.asking-trust ? 310px
         : root.asking-code ? 270px
-        : root.form ? (root.has-servers ? 220px : 250px)
+        : root.form ? (HomeState.has-servers ? 220px : 250px)
         : 200px;
     /// 分给火和列表的。底栏连分隔线 57px。
     property <length> spare: Math.max(0px, root.window-height - 57px - root.hero-need);
     /// 列表先挑：它要多少给多少，但存了一大串的时候最多拿一半多一点，别把火挤没了。
-    property <length> list-claim: !root.has-servers ? 0px
+    property <length> list-claim: !HomeState.has-servers ? 0px
         : Math.min(root.list-height, Math.max(root.spare * 0.55, 108px));
     property <length> banner-want: Math.min(root.spare - root.list-claim - 1px, 150px);
     /// 窄窗口时上面那条火多高。连一小条都放不下就不画。
     property <length> banner-height: root.narrow && root.banner-want >= 72px ? root.banner-want : 0px;
-    property <length> list-shown: !root.has-servers ? 0px
+    property <length> list-shown: !HomeState.has-servers ? 0px
         : Math.min(root.list-height, root.spare - root.banner-height - 1px);
     /// 连一行都露不全的时候干脆不画：半截列表比没有更乱。
     /// 那时「加入别的服务器」挪到上面的按钮里，见下。
-    property <bool> list-visible: root.has-servers && root.list-shown >= Math.min(root.list-height, 96px);
+    property <bool> list-visible: HomeState.has-servers && root.list-shown >= Math.min(root.list-height, 96px);
 
     background: Theme.bg;
 
     VerticalLayout {
         if root.banner-height > 0: Fire {
             height: root.banner-height;
-            frame: root.fire;
-            resized(w, h) => { root.fire-resized(w, h); }
+            frame: HomeState.home-fire;
+            resized(w, h) => { HomeState.home-fire-resized(w, h); }
         }
 
         HorizontalLayout {
@@ -180,7 +112,7 @@ export component Home inherits Rectangle {
 
                 // ---- 一行小字：现在是什么情况 ----
                 if !root.form: Text {
-                    text: root.connecting ? "正在加入"
+                    text: HomeState.connecting ? "正在加入"
                         : root.report ? "网络体检"
                         : root.asking-code ? "私人服务器"
                         : root.asking-trust ? "第一次连这台服务器，先核对一下"
@@ -199,7 +131,7 @@ export component Home inherits Rectangle {
                         Image { width: parent.width; height: self.width; y: (parent.height - self.height) / 2; source: @image-url("icons/flame.svg"); }
                     }
                     Text {
-                        text: root.form ? "加入服务器" : root.hero-name;
+                        text: root.form ? "加入服务器" : HomeState.hero-name;
                         min-width: 0; horizontal-stretch: 1; overflow: elide;
                         vertical-alignment: center;
                         color: Theme.text;
@@ -209,60 +141,60 @@ export component Home inherits Rectangle {
                 }
 
                 // 名字下面一行：地址，和上次什么时候来的。没有名字时大字就是地址，别再写一遍。
-                if root.idle && (root.hero-used != "" || !root.untitled): Text {
-                    text: root.untitled ? "上次 " + root.hero-used
-                        : root.hero-used == "" ? root.hero-address
-                        : root.hero-address + " · 上次 " + root.hero-used;
+                if root.idle && (HomeState.hero-used != "" || !root.untitled): Text {
+                    text: root.untitled ? "上次 " + HomeState.hero-used
+                        : HomeState.hero-used == "" ? HomeState.hero-address
+                        : HomeState.hero-address + " · 上次 " + HomeState.hero-used;
                     color: Theme.dim;
                     font-size: Theme.body-size;
                     overflow: elide;
                 }
 
-                if root.connecting: Text {
-                    text: root.stage;
+                if HomeState.connecting: Text {
+                    text: HomeState.connect-stage;
                     color: Theme.dim;
                     font-size: Theme.body-size;
                     wrap: word-wrap;
                 }
 
                 // ---- 体检：进行中是一行字加进度条，完了是结论加一段能复制的文字 ----
-                if root.report && root.checking: Text {
-                    text: root.check-stage;
+                if root.report && HomeState.checking: Text {
+                    text: HomeState.check-stage;
                     color: Theme.dim;
                     font-size: Theme.body-size;
                     wrap: word-wrap;
                     accessible-live-region: polite;
                 }
-                if root.report && root.checking: Rectangle {
+                if root.report && HomeState.checking: Rectangle {
                     height: 6px;
                     border-radius: 3px;
                     background: Theme.line;
                     Rectangle {
                         x: 0;
-                        width: parent.width * Math.max(0, Math.min(100, root.check-percent)) / 100;
+                        width: parent.width * Math.max(0, Math.min(100, HomeState.check-percent)) / 100;
                         height: 100%;
                         border-radius: 3px;
                         background: Theme.accent;
                     }
                 }
-                if root.report && !root.checking: Card {
+                if root.report && !HomeState.checking: Card {
                     background: Theme.panel;
                     border-color: Theme.line;
                     inset: 12px;
                     gap: 6px;
                     Text {
-                        text: root.check-headline;
-                        color: root.check-level >= 3 ? Theme.danger : root.check-level == 2 ? Theme.warn : root.check-level == 1 ? Theme.speaking : Theme.text;
+                        text: HomeState.check-headline;
+                        color: HomeState.check-level >= 3 ? Theme.danger : HomeState.check-level == 2 ? Theme.warn : HomeState.check-level == 1 ? Theme.speaking : Theme.text;
                         font-size: 14px;
                         font-weight: 600;
                         wrap: word-wrap;
                     }
                     ScrollView {
                         height: root.narrow ? 150px : 190px;
-                        TextInput { text: root.check-text; read-only: true; single-line: false; color: Theme.dim; font-size: Theme.caption-size; wrap: word-wrap; accessible-label: "体检报告"; }
+                        TextInput { text: HomeState.check-text; read-only: true; single-line: false; color: Theme.dim; font-size: Theme.caption-size; wrap: word-wrap; accessible-label: "体检报告"; }
                     }
                     Text {
-                        text: root.check-saved != "" ? root.check-saved : "选中文字 Ctrl+C 复制，或保存为文件发给服主。";
+                        text: HomeState.check-saved != "" ? HomeState.check-saved : "选中文字 Ctrl+C 复制，或保存为文件发给服主。";
                         color: Theme.faint;
                         font-size: Theme.small-size;
                         wrap: word-wrap;
@@ -273,15 +205,15 @@ export component Home inherits Rectangle {
                 if root.form: Field {
                     init => { self.focus(); }
                     placeholder: "服务器地址或邀请链接";
-                    text <=> root.address;
-                    edited(text) => { root.address-edited(text); }
-                    accepted => { root.join-address(); }
+                    text <=> HomeState.address-input;
+                    edited(text) => { HomeState.address-edited(text); }
+                    accepted => { HomeState.join-address(); }
                 }
                 if root.form: Text {
-                    text: root.address-hint != ""
-                        ? root.address-hint
+                    text: HomeState.address-hint != ""
+                        ? HomeState.address-hint
                         : "粘贴好友发来的链接，或输入服务器域名、IP。";
-                    color: root.address-bad ? Theme.danger : Theme.faint;
+                    color: HomeState.address-bad ? Theme.danger : Theme.faint;
                     font-size: Theme.caption-size;
                     wrap: word-wrap;
                 }
@@ -291,14 +223,14 @@ export component Home inherits Rectangle {
                     init => { self.focus(); }
                     placeholder: "朋友给你的加入码";
                     password: true;
-                    text <=> root.code;
-                    accepted => { root.submit-code(); }
+                    text <=> HomeState.join-code;
+                    accepted => { HomeState.submit-code(); }
                 }
                 if root.asking-code: Text {
-                    text: root.code-rejected
+                    text: HomeState.code-rejected
                         ? "这个加入码不对。核对一下有没有输错，或者找朋友再要一次。"
                         : "加入码只会在加密连接里发给这台服务器。进去之后记在这台电脑上，下次不用再输。";
-                    color: root.code-rejected ? Theme.danger : Theme.faint;
+                    color: HomeState.code-rejected ? Theme.danger : Theme.faint;
                     font-size: Theme.caption-size;
                     wrap: word-wrap;
                 }
@@ -320,13 +252,13 @@ export component Home inherits Rectangle {
                         x: 12px;
                         width: parent.width - 24px;
                         height: 100%;
-                        text: root.fingerprint;
+                        text: HomeState.trust-fingerprint;
                         color: Theme.text;
                         font-family: "Consolas";
                         font-size: root.narrow ? 12px : 14px;
                         vertical-alignment: center;
                         overflow: elide;
-                        accessible-label: "服务器指纹 " + root.fingerprint;
+                        accessible-label: "服务器指纹 " + HomeState.trust-fingerprint;
                     }
                 }
                 if root.asking-trust: Text {
@@ -339,7 +271,7 @@ export component Home inherits Rectangle {
 
                 // ---- 报错：占住位置一起显示，别用弹窗 ----
                 // 弹窗一关用户就想不起来刚才说了什么，而这几行恰恰是要照着做的。
-                if root.failed: Notice { danger: true; title: root.error-headline; text: root.error-advice; }
+                if root.failed: Notice { danger: true; title: HomeState.error-headline; text: HomeState.error-advice; }
 
                 // ---- 按钮 ----
                 HorizontalLayout {
@@ -351,96 +283,96 @@ export component Home inherits Rectangle {
                         width: 148px;
                         label: "回到篝火  →";
                         primary: true;
-                        clicked => { root.join-saved(root.hero-id); }
+                        clicked => { HomeState.join-saved(HomeState.hero-id); }
                     }
-                    if root.idle && root.hero-id >= 0: Btn {
+                    if root.idle && HomeState.hero-id >= 0: Btn {
                         width: 88px;
                         label: "网络体检";
-                        clicked => { root.check-network(); }
+                        clicked => { HomeState.check-network(); }
                     }
                     // 窗口矮到下面那一排画不下：去别的服务器的入口挪到这儿。
                     if root.idle && !root.failed && !root.list-visible: Btn {
                         width: 112px;
                         label: "加入别的…";
-                        clicked => { root.mode = 1; }
+                        clicked => { HomeState.home-mode = 1; }
                     }
                     if root.idle && root.failed: Btn {
                         width: 76px;
                         label: "重试";
                         primary: true;
-                        clicked => { root.retry(); }
+                        clicked => { HomeState.retry-join(); }
                     }
-                    if root.idle && root.failed && root.can-reverify: Btn {
+                    if root.idle && root.failed && HomeState.error-can-reverify: Btn {
                         width: 132px;
                         label: "重新验证服务器";
-                        clicked => { root.reverify(); }
+                        clicked => { HomeState.reverify-server(); }
                     }
                     if root.idle && root.failed: Btn {
                         width: 88px;
                         label: "换个地址";
-                        clicked => { root.mode = 1; }
+                        clicked => { HomeState.home-mode = 1; }
                     }
                     if root.form: Btn {
                         width: 96px;
                         label: "加入";
                         primary: true;
-                        enabled: root.address != "";
-                        clicked => { root.join-address(); }
+                        enabled: HomeState.address-input != "";
+                        clicked => { HomeState.join-address(); }
                     }
                     if root.form: Btn {
                         width: 88px;
                         label: "网络体检";
-                        enabled: root.address != "";
-                        clicked => { root.check-network(); }
+                        enabled: HomeState.address-input != "";
+                        clicked => { HomeState.check-network(); }
                     }
-                    if root.report && root.checking: Btn {
+                    if root.report && HomeState.checking: Btn {
                         width: 76px;
                         label: "取消";
-                        clicked => { root.cancel-check(); }
+                        clicked => { HomeState.cancel-check(); }
                     }
-                    if root.report && !root.checking: Btn {
+                    if root.report && !HomeState.checking: Btn {
                         width: 108px;
                         label: "保存为文件";
                         primary: true;
-                        clicked => { root.save-check(); }
+                        clicked => { HomeState.save-check(); }
                     }
-                    if root.report && !root.checking: Btn {
+                    if root.report && !HomeState.checking: Btn {
                         width: 88px;
                         label: "再测一次";
-                        clicked => { root.check-network(); }
+                        clicked => { HomeState.check-network(); }
                     }
-                    if root.report && !root.checking: Btn {
+                    if root.report && !HomeState.checking: Btn {
                         width: 76px;
                         label: "返回";
-                        clicked => { root.close-check(); }
+                        clicked => { HomeState.close-check(); }
                     }
                     if root.asking-code: Btn {
                         width: 96px;
                         label: "加入";
                         primary: true;
-                        enabled: root.code != "";
-                        clicked => { root.submit-code(); }
+                        enabled: HomeState.join-code != "";
+                        clicked => { HomeState.submit-code(); }
                     }
                     if root.asking-trust: Btn {
                         width: 148px;
                         label: "指纹一致，加入";
                         primary: true;
-                        clicked => { root.trust(); }
+                        clicked => { HomeState.trust-server(); }
                     }
-                    if root.connecting || root.asking-code || root.asking-trust || (root.form && root.has-hero): Btn {
+                    if HomeState.connecting || root.asking-code || root.asking-trust || (root.form && HomeState.has-hero): Btn {
                         width: 76px;
                         label: "取消";
-                        clicked => { root.cancel(); }
+                        clicked => { HomeState.cancel-join(); }
                     }
                 }
 
                 // 停在「回到篝火」上时，按回车就是点它。
-                if root.idle && !root.failed && root.hero-id >= 0: FocusScope {
+                if root.idle && !root.failed && HomeState.hero-id >= 0: FocusScope {
                     height: 0px;
                     init => { self.focus(); }
                     key-pressed(event) => {
                         if (event.text == Key.Return) {
-                            root.join-saved(root.hero-id);
+                            HomeState.join-saved(HomeState.hero-id);
                             return accept;
                         }
                         return reject;
@@ -450,8 +382,8 @@ export component Home inherits Rectangle {
 
             if !root.narrow: Fire {
                 width: root.window-width * 0.42;
-                frame: root.fire;
-                resized(w, h) => { root.fire-resized(w, h); }
+                frame: HomeState.home-fire;
+                resized(w, h) => { HomeState.home-fire-resized(w, h); }
             }
         }
 
@@ -468,7 +400,7 @@ export component Home inherits Rectangle {
                 spacing: 2px;
                 alignment: start;
 
-                if root.others.length > 0: HorizontalLayout {
+                if HomeState.other-servers.length > 0: HorizontalLayout {
                     height: 24px;
                     padding-left: 12px;
                     Text {
@@ -479,7 +411,7 @@ export component Home inherits Rectangle {
                     }
                 }
 
-                for row in root.others: Rectangle {
+                for row in HomeState.other-servers: Rectangle {
                     height: 48px;
                     border-radius: Theme.radius;
                     background: row-touch.has-hover ? Theme.hover : transparent;
@@ -487,15 +419,15 @@ export component Home inherits Rectangle {
 
                     accessible-role: button;
                     accessible-label: "加入 " + (row.name != "" ? row.name : row.address);
-                    accessible-action-default => { root.join-saved(row.id); }
+                    accessible-action-default => { HomeState.join-saved(row.id); }
 
                     // 整行都能点。× 画在它上面，所以点 × 不会顺手就加入了。
                     row-touch := TouchArea {
-                        enabled: !root.connecting;
+                        enabled: !HomeState.connecting;
                         mouse-cursor: pointer;
                         clicked => {
                             root.forget-armed = -1;
-                            root.join-saved(row.id);
+                            HomeState.join-saved(row.id);
                         }
                     }
 
@@ -556,12 +488,12 @@ export component Home inherits Rectangle {
                                 height: 100%;
                             }
                             forget-touch := TouchArea {
-                                enabled: !root.connecting;
+                                enabled: !HomeState.connecting;
                                 mouse-cursor: pointer;
                                 clicked => {
                                     if (root.forget-armed == row.id) {
                                         root.forget-armed = -1;
-                                        root.forget(row.id);
+                                        HomeState.forget-server(row.id);
                                     } else {
                                         root.forget-armed = row.id;
                                     }
@@ -591,11 +523,11 @@ export component Home inherits Rectangle {
                         }
                     }
                     new-touch := TouchArea {
-                        enabled: !root.connecting;
+                        enabled: !HomeState.connecting;
                         mouse-cursor: pointer;
                         clicked => {
                             root.forget-armed = -1;
-                            root.mode = 1;
+                            HomeState.home-mode = 1;
                         }
                     }
                 }
@@ -624,10 +556,10 @@ export component Home inherits Rectangle {
                     height: 34px;
                     y: (parent.height - self.height) / 2;
                     placeholder: "别人看到的名字";
-                    text <=> root.nick;
+                    text <=> Session.nick;
                 }
-                if !root.narrow && root.my-fingerprint != "": Text {
-                    text: "身份指纹 " + root.my-fingerprint;
+                if !root.narrow && Session.my-fingerprint != "": Text {
+                    text: "身份指纹 " + Session.my-fingerprint;
                     color: Theme.faint;
                     font-size: Theme.small-size;
                     vertical-alignment: center;
@@ -635,7 +567,7 @@ export component Home inherits Rectangle {
                     overflow: elide;
                     horizontal-stretch: 1;
                 }
-                if root.narrow || root.my-fingerprint == "": Rectangle { horizontal-stretch: 1; }
+                if root.narrow || Session.my-fingerprint == "": Rectangle { horizontal-stretch: 1; }
                 // 连不上的时候最想确认的就是「是不是我麦克风的问题」，
                 // 所以这个入口在首页上就有。
                 Btn {

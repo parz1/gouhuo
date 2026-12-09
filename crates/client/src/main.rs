@@ -156,15 +156,17 @@ fn run(instance_key: &str) -> Result<(), Failure> {
     let (identity, first_run) = match load_identity() {
         Ok((identity, first_run)) => (Rc::new(identity), first_run),
         Err(e) => {
-            app.set_error_headline("打不开你的身份文件".into());
-            app.set_error_advice(
+            let home = app.global::<HomeState>();
+            home.set_error_headline("打不开你的身份文件".into());
+            home.set_error_advice(
                 format!("{e}\n检查一下 %APPDATA%\\gouhuo 这个目录是不是只读的。").into(),
             );
             app.run().map_err(Failure::Window)?;
             return Ok(());
         }
     };
-    app.set_my_fingerprint(identity.public_key().fingerprint().to_grouped_hex().into());
+    app.global::<Session>()
+        .set_my_fingerprint(identity.public_key().fingerprint().to_grouped_hex().into());
 
     // 全局热键。起不来不该让客户端打不开 —— 语音激活那条路不需要它。
     let hotkeys = match Hotkeys::start() {
@@ -176,7 +178,7 @@ fn run(instance_key: &str) -> Result<(), Failure> {
     };
 
     let stored = Settings::load();
-    app.set_nick(if stored.nick.is_empty() {
+    app.global::<Session>().set_nick(if stored.nick.is_empty() {
         default_nick().into()
     } else {
         stored.nick.clone().into()
@@ -280,11 +282,12 @@ fn run(instance_key: &str) -> Result<(), Failure> {
     // 链接替他填好，他改完昵称点「加入」就行。
     if let Some(link) = link_from_args() {
         if first_run {
-            app.set_address_input(link.as_str().into());
-            app.set_home_mode(1);
-            app.invoke_address_edited(link.into());
+            let home = app.global::<HomeState>();
+            home.set_address_input(link.as_str().into());
+            home.set_home_mode(1);
+            home.invoke_address_edited(link.into());
         } else {
-            app.invoke_join_link(link.into());
+            app.global::<HomeState>().invoke_join_link(link.into());
         }
     }
 
@@ -450,7 +453,7 @@ fn on_forwarded(app: &App, state: &Arc<Mutex<State>>, message: &str) {
         // 「我要去那儿」，再问一句只是多一步。
         app.invoke_leave();
     }
-    app.invoke_join_link(link.into());
+    app.global::<HomeState>().invoke_join_link(link.into());
 }
 
 #[derive(Default)]

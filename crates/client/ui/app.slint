@@ -3,11 +3,12 @@ import { Theme, Btn, Dialog } from "theme.slint";
 import { Seat, SeatGeometry } from "campfire.slint";
 import { Row, ChatRow } from "call/types.slint";
 import { CallPage } from "call/page.slint";
-import { Home, ServerRow } from "home.slint";
+import { Home } from "home.slint";
+import { HomeState, Session, ServerRow } from "state.slint";
 import { SettingsPage, ScanRow } from "settings-page.slint";
 import { ClearHistoryDialog } from "settings-history.slint";
 import { UpdateDialog } from "settings-update.slint";
-export { Seat, SeatGeometry, ServerRow, Row, ChatRow, ScanRow }
+export { Seat, SeatGeometry, ServerRow, Row, ChatRow, ScanRow, HomeState, Session }
 
 /// 封禁名单里的一条。
 export struct BanRow {
@@ -132,48 +133,11 @@ export component App inherits Window {
     in property <bool> preview-enabled: false;
     callback preview-key(int);
     in-out property <bool> connected: false;
-    in-out property <bool> connecting: false;
-    in-out property <string> nick;
-    in property <string> error-headline;
-    in property <string> error-advice;
 
-    // ---- 首页（没在任何服务器里时）。每个属性是什么意思见 home.slint ----
-    in property <string> connect-stage;
-    in-out property <int> home-mode: 0;
-    in property <bool> has-hero: false;
-    in property <bool> has-servers: false;
-    in property <int> hero-id: -1;
-    in property <string> hero-name;
-    in property <string> hero-address;
-    in property <string> hero-used;
-    in property <[ServerRow]> other-servers;
-    in-out property <string> address-input;
-    in property <string> address-hint;
-    in property <bool> address-bad: false;
-    in-out property <string> join-code;
-    in property <bool> code-rejected: false;
-    in property <string> trust-fingerprint;
-    // 网络体检，见 home.slint
-    in property <bool> checking;
-    in property <string> check-stage;
-    in property <int> check-percent;
-    in property <string> check-headline;
-    in property <int> check-level;
-    in property <string> check-text;
-    in property <string> check-saved;
-    callback check-network();
-    callback cancel-check();
-    callback save-check();
-    callback close-check();
-    in property <bool> error-can-reverify: false;
-    /// 首页上那堆火的像素图，Rust 那边按画面大小画好。
-    in property <image> home-fire;
-    callback home-fire-resized(length, length);
     /// 首页现在是不是摆在眼前。跟 campfire-shown 一样，Rust 看它决定火要不要动。
     out property <bool> home-shown: !root.connected && !root.show-settings;
 
     in property <string> server-name: "篝火";
-    in property <string> my-fingerprint;
     in property <[Row]> rows;
     in property <[ChatRow]> chat;
     /// 篝火：固定 8 条，第 n 条是 n 号座位。见 campfire.slint。
@@ -311,24 +275,6 @@ export component App inherits Window {
     // ---- 回调 ----
     callback retry-voice();
     callback show-diagnostics();
-    /// 按一条邀请链接加入（点链接启动、别的实例转交过来的）。
-    callback join-link(string);
-    /// 加入存下来的第 n 个服务器。
-    callback join-saved(int);
-    /// 按 address-input 里输的东西加入。
-    callback join-address();
-    /// 地址框里的字变了：认一下是什么，更新下面那行提示。
-    callback address-edited(string);
-    /// 用户填好了加入码。
-    callback submit-code();
-    /// 用户核对过指纹了。
-    callback trust-server();
-    /// 不加入了（连到一半、问加入码、核对指纹时都能取消）。
-    callback cancel-join();
-    callback retry-join();
-    /// 证书对不上：重新取一次这台服务器的指纹。
-    callback reverify-server();
-    callback forget-server(int);
     callback leave();
     callback join-channel(int);
     /// 建频道。参数是频道名，界面这边已经 trim 过并挡掉了空串。
@@ -410,50 +356,7 @@ export component App inherits Window {
             vertical-stretch: 1;
             window-width: root.width;
             window-height: root.height;
-            connecting: root.connecting;
-            stage: root.connect-stage;
-            mode <=> root.home-mode;
-            has-hero: root.has-hero;
-            has-servers: root.has-servers;
-            hero-id: root.hero-id;
-            hero-name: root.hero-name;
-            hero-address: root.hero-address;
-            hero-used: root.hero-used;
-            others: root.other-servers;
-            address <=> root.address-input;
-            address-hint: root.address-hint;
-            address-bad: root.address-bad;
-            code <=> root.join-code;
-            code-rejected: root.code-rejected;
-            fingerprint: root.trust-fingerprint;
-            error-headline: root.error-headline;
-            error-advice: root.error-advice;
-            can-reverify: root.error-can-reverify;
-            nick <=> root.nick;
-            my-fingerprint: root.my-fingerprint;
-            fire: root.home-fire;
-            fire-resized(w, h) => { root.home-fire-resized(w, h); }
-            join-saved(id) => { root.join-saved(id); }
-            join-address => { root.join-address(); }
-            address-edited(text) => { root.address-edited(text); }
-            submit-code => { root.submit-code(); }
-            trust => { root.trust-server(); }
-            cancel => { root.cancel-join(); }
-            retry => { root.retry-join(); }
-            reverify => { root.reverify-server(); }
-            forget(id) => { root.forget-server(id); }
             open-settings => { root.toggle-settings(); }
-            checking: root.checking;
-            check-stage: root.check-stage;
-            check-percent: root.check-percent;
-            check-headline: root.check-headline;
-            check-level: root.check-level;
-            check-text: root.check-text;
-            check-saved: root.check-saved;
-            check-network => { root.check-network(); }
-            cancel-check => { root.cancel-check(); }
-            save-check => { root.save-check(); }
-            close-check => { root.close-check(); }
         }
     }
 
@@ -467,8 +370,8 @@ export component App inherits Window {
         server-name: root.server-name;
         channel-name: root.channel-name;
         channel-count: root.channel-count;
-        nick: root.nick;
-        my-fingerprint: root.my-fingerprint;
+        nick: Session.nick;
+        my-fingerprint: Session.my-fingerprint;
         rows: root.rows;
         chat: root.chat;
         seats: root.seats;

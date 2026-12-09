@@ -4,9 +4,9 @@
 
 use client_runtime::call::{AudioViewModel, CallViewModel, RowView};
 use client_runtime::self_state::ConnectionState;
-use slint::{Model, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::{App, BanRow, ChatRow, Row, Seat};
+use crate::{App, BanRow, ChatRow, HomeState, Row, Seat};
 
 pub struct SlintAdapter;
 
@@ -17,7 +17,8 @@ impl SlintAdapter {
             view.connection,
             ConnectionState::Connected | ConnectionState::Reconnecting
         ));
-        app.set_connecting(view.connection == ConnectionState::Connecting);
+        app.global::<HomeState>()
+            .set_connecting(view.connection == ConnectionState::Connecting);
         app.set_reconnecting(view.reconnecting.clone().into());
         app.set_self_muted(view.self_muted);
         app.set_self_deafened(state.deafened);

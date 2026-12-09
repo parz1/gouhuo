@@ -115,16 +115,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let stage = std::cell::RefCell::new(campfire::Stage::close_up());
         stage.borrow_mut().set_channel(0);
         let weak = app.as_weak();
-        app.on_home_fire_resized(move |width, height| {
-            let mut stage = stage.borrow_mut();
-            if stage.set_size((width, height)) {
-                weak.unwrap().set_home_fire(stage.still());
-            }
-        });
+        app.global::<HomeState>()
+            .on_home_fire_resized(move |width, height| {
+                let mut stage = stage.borrow_mut();
+                if stage.set_size((width, height)) {
+                    weak.unwrap()
+                        .global::<HomeState>()
+                        .set_home_fire(stage.still());
+                }
+            });
         app.set_connected(false);
         app.set_show_settings(false);
-        app.set_has_hero(false);
-        app.set_has_servers(false);
+        let home = app.global::<HomeState>();
+        home.set_has_hero(false);
+        home.set_has_servers(false);
         for (width, height) in [(400, 360), (760, 520)] {
             render(
                 &window,

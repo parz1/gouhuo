@@ -7,7 +7,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::{campfire, App, ChatRow, Row, Seat, SeatGeometry};
+use crate::{campfire, App, ChatRow, Row, Seat, SeatGeometry, Session};
 
 pub const CASES: &[&str] = &[
     "vad-waiting",
@@ -54,8 +54,9 @@ impl Fixture {
         app.set_waiting(ModelRc::from(waiting.clone()));
         app.set_server_name("篝火 · 深夜小队".into());
         app.set_channel_name("游戏闲聊".into());
-        app.set_nick("小鱼".into());
-        app.set_my_fingerprint("离线预览身份 · 不使用真实账号".into());
+        let session = app.global::<Session>();
+        session.set_nick("小鱼".into());
+        session.set_my_fingerprint("离线预览身份 · 不使用真实账号".into());
         app.set_vad_level(0.56);
         app.set_preview_enabled(true);
         app.set_can_create_channel(true);
@@ -265,7 +266,7 @@ impl Fixture {
     fn populate(&self, count: usize) {
         let app = self.app.upgrade().unwrap();
         let names = [
-            app.get_nick().to_string(),
+            app.global::<Session>().get_nick().to_string(),
             "阿杰".into(),
             "老张".into(),
             "超级长昵称的队友 · Lighthouse 2026".into(),
@@ -403,7 +404,7 @@ impl Fixture {
         app.set_tree_open(false);
         app.set_chat_open(false);
         app.set_diagnostics_open(false);
-        app.set_nick("小鱼".into());
+        app.global::<Session>().set_nick("小鱼".into());
         app.set_reconnecting("".into());
         app.set_voice_error("".into());
         app.set_voice_notice("".into());
@@ -481,7 +482,8 @@ impl Fixture {
                 app.set_udp_ok(false);
             }
             "long-nickname-key" => {
-                app.set_nick("非常非常长的自我昵称 · Lighthouse 2026".into());
+                app.global::<Session>()
+                    .set_nick("非常非常长的自我昵称 · Lighthouse 2026".into());
                 app.set_ptt_mode(true);
                 app.set_ptt_label("Left Control + Mouse Extra Button 2".into());
             }
