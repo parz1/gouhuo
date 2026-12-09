@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Row, ChatRow } from "types.slint";
 import { Seat, SeatGeometry } from "../campfire.slint";
-import { Theme } from "../theme.slint";
-import { CallButton } from "controls/button.slint";
+import { Theme, Btn } from "../theme.slint";
 import { CallHeader } from "header.slint";
 import { ChannelNavigator } from "navigator.slint";
 import { RecoverySummary } from "recovery-summary.slint";
@@ -185,7 +184,7 @@ export component CallPage inherits Rectangle {
                                 color: Theme.accent; font-size: 12px;
                                 vertical-alignment: center;
                             }
-                            CallButton { width: 72px; height: 30px; label: "重试语音"; clicked => { root.retry-voice(); } }
+                            Btn { width: 72px; height: 30px; label: "重试语音"; clicked => { root.retry-voice(); } }
                         }
                     }
                     if root.recovery-message != "": RecoverySummary {

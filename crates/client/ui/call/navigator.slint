@@ -2,9 +2,8 @@
 import { ScrollView } from "std-widgets.slint";
 import { Field } from "../theme.slint";
 import { Row } from "types.slint";
-import { CallButton } from "controls/button.slint";
 import { SignalBars } from "controls/signal.slint";
-import { Theme } from "../theme.slint";
+import { Theme, Btn } from "../theme.slint";
 
 export component ChannelNavigator inherits Rectangle {
     in property <bool> preview-enabled: false;
@@ -78,8 +77,8 @@ export component ChannelNavigator inherits Rectangle {
                         if row.is-channel && row.can-edit && root.renaming == row.id: HorizontalLayout {
                             spacing: 4px;
                             Field { height: 32px; min-width: 0; horizontal-stretch: 1; text <=> root.rename-name; init => { self.focus(); } accepted => { root.save-rename(row.id); } }
-                            CallButton { width: 44px; height: 32px; label: "保存"; enabled: root.rename-name != "" && row.can-edit; clicked => { root.save-rename(row.id); } }
-                            CallButton { width: 30px; height: 32px; icon: @image-url("icons/close.svg"); accessible-label: "取消频道改名"; clicked => { root.renaming = -1; list-focus.focus(); } }
+                            Btn { width: 44px; height: 32px; label: "保存"; enabled: root.rename-name != "" && row.can-edit; clicked => { root.save-rename(row.id); } }
+                            Btn { width: 30px; height: 32px; icon: @image-url("icons/close.svg"); accessible-label: "取消频道改名"; clicked => { root.renaming = -1; list-focus.focus(); } }
                         }
                         if root.renaming != row.id || !row.is-channel || !row.can-edit: Rectangle {
                             height: row.is-channel ? 34px : 32px;
@@ -138,7 +137,7 @@ export component ChannelNavigator inherits Rectangle {
                                 y: 3px;
                                 width: 34px;
                                 height: 28px;
-                                CallButton {
+                                Btn {
                                     width: 100%; height: 100%; quiet: true; icon: @image-url("icons/more.svg");
                                     accessible-label: "频道菜单 " + row.name;
                                     clicked => { root.cursor = i; root.cursor-id = row.id; root.cursor-channel = true; channel-menu.show({ x: parent.x, y: parent.y + parent.height }); }
@@ -151,16 +150,16 @@ export component ChannelNavigator inherits Rectangle {
                             Text { text: "删除「" + row.name + "」？此操作无法撤销，成员和子频道将移至根频道。"; wrap: word-wrap; color: Theme.text; font-size: 12px; }
                             HorizontalLayout {
                                 spacing: 6px;
-                                CallButton { label: "取消"; clicked => { root.deleting = -1; list-focus.focus(); } }
-                                CallButton { label: "确认删除"; danger: true; clicked => { root.delete-channel(row.id); root.deleting = -1; list-focus.focus(); } }
+                                Btn { label: "取消"; clicked => { root.deleting = -1; list-focus.focus(); } }
+                                Btn { label: "确认删除"; danger: true; clicked => { root.delete-channel(row.id); root.deleting = -1; list-focus.focus(); } }
                             }
                         }
                     }
-                    if root.can-create && !root.creating: CallButton { height: 34px; quiet: true; label: "＋ 新建频道"; clicked => { root.renaming = -1; root.deleting = -1; root.creating = true; root.create-name = ""; } }
+                    if root.can-create && !root.creating: Btn { height: 34px; quiet: true; label: "＋ 新建频道"; clicked => { root.renaming = -1; root.deleting = -1; root.creating = true; root.create-name = ""; } }
                     if root.can-create && root.creating: HorizontalLayout {
                         spacing: 4px;
                         Field { height: 32px; min-width: 0; horizontal-stretch: 1; placeholder: "频道名"; text <=> root.create-name; init => { self.focus(); } accepted => { if (root.create-name != "") { root.create-channel(root.create-name); root.creating = false; list-focus.focus(); } } }
-                        CallButton { width: 30px; height: 32px; icon: @image-url("icons/close.svg"); accessible-label: "取消新建频道"; clicked => { root.creating = false; list-focus.focus(); } }
+                        Btn { width: 30px; height: 32px; icon: @image-url("icons/close.svg"); accessible-label: "取消新建频道"; clicked => { root.creating = false; list-focus.focus(); } }
                     }
                 }
             }

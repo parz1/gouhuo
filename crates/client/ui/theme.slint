@@ -26,6 +26,8 @@ export global Theme {
 
     out property <color> on-accent: #211a10;
     out property <color> active-surface: #302b25;
+    /// 选中状态的描边，比 line 暖一点，比 accent 淡得多。
+    out property <color> accent-line: #705436;
     out property <length> title-size: 22px;
     out property <length> body-size: 13px;
     out property <length> caption-size: 12px;
@@ -41,10 +43,26 @@ export global Theme {
 
 export component Btn inherits Rectangle {
     in property <string> label;
+    /// 可选图标，放在文字左边；没有文字时单独居中。
+    in property <image> icon;
+    /// 图标按文字颜色着色。像素石头这类本来就有颜色的图传 false。
+    in property <bool> tint-icon: true;
+    /// 主操作：实心强调色。
     in property <bool> primary: false;
+    /// 处于选中 / 开启状态：浅强调底、强调色字。
     in property <bool> selected: false;
+    /// 危险操作：红字红图标。
+    in property <bool> danger: false;
+    /// 安静：没底没边，悬停才显出来。放在工具栏里不抢眼。
+    in property <bool> quiet: false;
     in property <bool> enabled: true;
+    /// 每加一就把焦点拉到这个按钮上。浮层关掉后把焦点还回来用的。
+    in property <int> focus-epoch: 0;
     callback clicked();
+    /// 拿到键盘焦点了。
+    callback focused();
+    out property <bool> has-focus: keyboard.has-focus;
+    changed focus-epoch => { if (root.enabled) { keyboard.focus(); } }
 
     // 告诉读屏软件（和 Windows 的 UI 自动化）这是个按钮、叫什么、按下去做什么。
     // 不写的话，整个界面对读屏软件来说一个按钮都没有。
@@ -53,10 +71,9 @@ export component Btn inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
     forward-focus: keyboard;
-    border-width: keyboard.has-focus ? 2px : root.primary ? 0px : 1px;
-    border-color: keyboard.has-focus ? Theme.accent-hover : root.selected ? #705436 : Theme.line;
     keyboard := FocusScope {
         enabled: root.enabled;
+        changed has-focus => { if (self.has-focus) { root.focused(); } }
         key-pressed(event) => {
             if (event.text == " " || event.text == Key.Return || event.text == "\n") {
                 root.clicked();
@@ -67,25 +84,54 @@ export component Btn inherits Rectangle {
     }
 
     height: 36px;
+    min-width: 0;
     border-radius: Theme.radius;
+    border-width: keyboard.has-focus ? 2px : root.primary || root.quiet ? 0px : 1px;
+    border-color: keyboard.has-focus ? Theme.accent-hover : root.selected ? Theme.accent-line : Theme.line;
     background: !root.enabled
-        ? Theme.raised
+        ? (root.quiet ? transparent : Theme.raised)
         : root.primary
             ? (touch.pressed ? Theme.accent : touch.has-hover ? Theme.accent-hover : Theme.accent)
-            : root.selected ? Theme.active-surface : (touch.has-hover ? Theme.hover : Theme.raised);
+            : root.selected ? Theme.active-surface
+            : touch.has-hover ? Theme.hover
+            : root.quiet ? transparent : Theme.raised;
     animate background { duration: 120ms; }
 
-    Text {
-        text: root.label;
-        color: root.enabled ? (root.primary ? Theme.on-accent : root.selected ? Theme.accent-hover : Theme.text) : Theme.faint;
-        font-family: Theme.font;
-        font-size: Theme.body-size;
-        font-weight: root.primary || root.selected ? 600 : 400;
-        overflow: elide;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        width: 100%;
-        height: 100%;
+    property <color> fg: !root.enabled ? Theme.faint
+        : root.primary ? Theme.on-accent
+        : root.danger ? Theme.danger
+        : root.selected ? Theme.accent-hover
+        : Theme.text;
+
+    HorizontalLayout {
+        padding-left: root.label == "" ? 0px : 8px;
+        padding-right: root.label == "" ? 0px : 8px;
+        spacing: root.icon.width > 0 && root.label != "" ? 6px : 0px;
+        alignment: center;
+        if root.icon.width > 0: Rectangle {
+            width: 16px;
+            height: 100%;
+            Image {
+                source: root.icon;
+                x: 0;
+                width: 16px;
+                height: 16px;
+                y: (parent.height - self.height) / 2;
+                colorize: root.tint-icon ? root.fg : transparent;
+            }
+        }
+        if root.label != "": Text {
+            text: root.label;
+            min-width: 0;
+            color: root.fg;
+            font-family: Theme.font;
+            font-size: Theme.body-size;
+            font-weight: root.primary || root.selected ? 600 : 400;
+            overflow: elide;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            height: 100%;
+        }
     }
 
     touch := TouchArea {

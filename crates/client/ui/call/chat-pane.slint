@@ -2,8 +2,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Field } from "../theme.slint";
 import { ChatRow } from "types.slint";
-import { Theme } from "../theme.slint";
-import { CallButton } from "controls/button.slint";
+import { Theme, Btn } from "../theme.slint";
 
 export component ChatPane inherits Rectangle {
     in property <[ChatRow]> lines;
@@ -35,7 +34,7 @@ export component ChatPane inherits Rectangle {
             padding: 10px;
             spacing: 8px;
             Field { placeholder: "说点什么"; text <=> root.draft; horizontal-stretch: 1; min-width: 0; accepted => { if (root.draft != "") { root.send(); } } }
-            CallButton { width: 64px; label: "发送"; selected: true; enabled: root.draft != ""; clicked => { root.send(); } }
+            Btn { width: 64px; label: "发送"; selected: true; enabled: root.draft != ""; clicked => { root.send(); } }
         }
     }
 }

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { ScrollView } from "std-widgets.slint";
 import { Campfire, Seat, SeatGeometry } from "../campfire.slint";
-import { Theme } from "../theme.slint";
-import { CallButton } from "../call/controls/button.slint";
+import { Theme, Btn } from "../theme.slint";
 
-component CompactMemberButton inherits CallButton {
+component CompactMemberButton inherits Btn {
     in property <int> member-id;
     in property <int> restore-id: -1;
     changed restore-id => { if (root.restore-id == root.member-id) { root.focus(); } }

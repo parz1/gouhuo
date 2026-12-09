@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { CallButton } from "controls/button.slint";
-import { Theme } from "../theme.slint";
+import { Theme, Btn } from "../theme.slint";
 
 component SelfIdentity inherits Rectangle {
     in property <string> nick;
@@ -166,7 +165,7 @@ component CallActions inherits Rectangle {
     public function focus-mute() { if (root.deafened) { sound.focus(); } else { mic.focus(); } }
     HorizontalLayout {
         spacing: 8px;
-        mic := CallButton {
+        mic := Btn {
             horizontal-stretch: 1;
             min-width: 0;
             height: 40px;
@@ -179,7 +178,7 @@ component CallActions inherits Rectangle {
             clicked => { root.mute(); }
             focused => { root.focused(); }
         }
-        sound := CallButton {
+        sound := Btn {
             horizontal-stretch: 1.35;
             min-width: 0;
             height: 40px;
@@ -191,7 +190,7 @@ component CallActions inherits Rectangle {
             clicked => { root.deafen(); }
             focused => { root.focused(); }
         }
-        CallButton {
+        Btn {
             width: 40px;
             height: 40px;
             quiet: true; icon: @image-url("icons/settings.svg");

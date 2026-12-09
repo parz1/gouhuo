@@ -10,8 +10,7 @@
 //
 // SeatGeometry comes from the Rust scene host; labels, hit areas and stones share it.
 
-import { Theme } from "theme.slint";
-import { CallButton } from "call/controls/button.slint";
+import { Theme, Btn } from "theme.slint";
 import { SignalBars } from "call/controls/signal.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -204,7 +203,7 @@ export component Campfire inherits Rectangle {
             restore-id: root.restore-member;
             clicked => { root.open-member(seat.id); }
         }
-        if root.waiting.length > 0: CallButton {
+        if root.waiting.length > 0: Btn {
             x: parent.width - self.width - 10px;
             y: 4px;
             width: 92px;
@@ -230,13 +229,13 @@ export component Campfire inherits Rectangle {
                 spacing: 6px;
                 HorizontalLayout {
                     Text { text: "额外成员"; color: Theme.dim; font-size: 12px; horizontal-stretch: 1; vertical-alignment: center; }
-                    CallButton { width: 28px; height: 28px; icon: @image-url("call/icons/close.svg"); accessible-label: "关闭额外成员名单"; init => { self.focus(); } clicked => { root.list-open = false; } }
+                    Btn { width: 28px; height: 28px; icon: @image-url("call/icons/close.svg"); accessible-label: "关闭额外成员名单"; init => { self.focus(); } clicked => { root.list-open = false; } }
                 }
                 ScrollView {
                     VerticalLayout {
                         spacing: 3px;
                         alignment: start;
-                        for person in root.waiting: CallButton {
+                        for person in root.waiting: Btn {
                             height: 32px;
                             label: person.name + (!root.stale && person.speaking ? " · 说话中" : person.deafened ? " · 关闭声音" : person.muted ? " · 闭麦" : "");
                             clicked => { root.list-open = false; root.open-member(person.id); }

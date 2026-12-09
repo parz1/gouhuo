@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Theme } from "../theme.slint";
-import { CallButton } from "controls/button.slint";
+import { Theme, Btn } from "../theme.slint";
 
 component HeaderActions inherits Rectangle {
     in property <bool> narrow;
@@ -16,13 +15,13 @@ component HeaderActions inherits Rectangle {
     callback leave();
     HorizontalLayout {
         spacing: 8px;
-        if root.narrow: CallButton { width: root.navigation ? 100px : 76px; label: root.navigation ? "返回通话" : "频道"; icon: root.navigation ? @image-url("icons/back.svg") : @image-url("icons/channel.svg"); focus-epoch: root.navigation-focus; clicked => { root.toggle-navigation(); } }
-        CallButton { width: 60px; label: root.chat ? "篝火" : "文字"; accessible-label: root.unread ? "文字，有未读消息" : self.label;
+        if root.narrow: Btn { width: root.navigation ? 100px : 76px; label: root.navigation ? "返回通话" : "频道"; icon: root.navigation ? @image-url("icons/back.svg") : @image-url("icons/channel.svg"); focus-epoch: root.navigation-focus; clicked => { root.toggle-navigation(); } }
+        Btn { width: 60px; label: root.chat ? "篝火" : "文字"; accessible-label: root.unread ? "文字，有未读消息" : self.label;
             if root.unread && !root.chat: Rectangle { x: parent.width - 10px; y: 7px; width: 4px; height: 4px; border-radius: 2px; background: Theme.accent; }
             selected: root.chat; focus-epoch: root.chat-focus; clicked => { root.toggle-chat(); } }
-        CallButton { width: 36px; quiet: true; icon: @image-url("icons/more.svg"); accessible-label: "更多通话操作"; focus-epoch: root.more-focus; clicked => { root.more(); } }
+        Btn { width: 36px; quiet: true; icon: @image-url("icons/more.svg"); accessible-label: "更多通话操作"; focus-epoch: root.more-focus; clicked => { root.more(); } }
         if root.narrow: Rectangle { horizontal-stretch: 1; }
-        CallButton { width: 60px; quiet: true; label: "离开"; clicked => { root.leave(); } }
+        Btn { width: 60px; quiet: true; label: "离开"; clicked => { root.leave(); } }
     }
 }
 
