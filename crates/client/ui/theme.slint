@@ -26,12 +26,21 @@ export global Theme {
 
     out property <color> on-accent: #211a10;
     out property <color> active-surface: #302b25;
+    /// 报错框和警告框的底色与描边。
+    out property <color> danger-surface: #2a1d1d;
+    out property <color> danger-line: #4a2b28;
+    out property <color> warn-surface: #2a2417;
+    /// 对话框后面压住整个窗口的那层。
+    out property <color> scrim: #000000b0;
     /// 选中状态的描边，比 line 暖一点，比 accent 淡得多。
     out property <color> accent-line: #705436;
     out property <length> title-size: 22px;
+    out property <length> heading-size: 18px;
     out property <length> body-size: 13px;
     out property <length> caption-size: 12px;
+    /// 控件的圆角；卡片和弹层用 card-radius。
     out property <length> radius: 6px;
+    out property <length> card-radius: 8px;
     out property <length> gap: 8px;
     out property <length> pad: 14px;
     /// 通话页标题栏和频道树顶栏共用的高度。
@@ -234,5 +243,110 @@ export component LevelBar inherits Rectangle {
         width: 2px;
         height: parent.height;
         background: Theme.text;
+    }
+}
+
+/// 一块面板：深一点的底、细边、大圆角。设置页、更新页、首页报告都是它。
+/// 内容直接写在里面，按纵向排。
+export component Card inherits Rectangle {
+    in property <length> inset: 16px;
+    in property <length> gap: 14px;
+    background: Theme.panel;
+    border-radius: Theme.card-radius;
+    border-width: 1px;
+    border-color: Theme.line;
+    VerticalLayout {
+        padding: root.inset;
+        spacing: root.gap;
+        @children
+    }
+}
+
+/// 一条要停下来看的提示：报错是红的，其余是黄的警告。
+/// 不弹窗，占住位置一起显示 —— 弹窗一关用户就想不起来刚才说了什么。
+export component Notice inherits Rectangle {
+    in property <bool> danger: false;
+    /// 可选的一行粗体标题；有标题时正文用灰色。
+    in property <string> title;
+    in property <string> text;
+    property <color> tone: root.danger ? Theme.danger : Theme.warn;
+    background: root.danger ? Theme.danger-surface : Theme.warn-surface;
+    border-radius: Theme.radius;
+    border-width: root.danger ? 1px : 0px;
+    border-color: Theme.danger-line;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 5px;
+        if root.title != "": Text {
+            text: root.title;
+            color: root.tone;
+            font-size: 14px;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.text;
+            color: root.title != "" ? Theme.dim : root.tone;
+            font-size: Theme.caption-size;
+            wrap: word-wrap;
+        }
+    }
+}
+
+/// 盖在整个窗口上的对话框：遮罩、居中面板、标题、Esc 和点遮罩关闭。
+/// 内容写在里面，按纵向排。要接管别的按键（比如 Tab）就实现 keys。
+export component Dialog inherits Rectangle {
+    in property <string> title;
+    /// 标题右边要不要一个 ×。
+    in property <bool> closable: false;
+    /// 点遮罩或按 Esc 能不能关掉。必须二选一的问题传 false。
+    in property <bool> dismissable: true;
+    in property <length> dialog-width: 420px;
+    /// 0 表示按内容高度。里面有要滚动的东西时给个定值。
+    in property <length> dialog-height: 0px;
+    /// 边框用强调色，标记「有好消息」。
+    in property <bool> accent: false;
+    /// 打开时把焦点放到对话框上。子内容想自己定焦点就传 false。
+    in property <bool> focus-self: true;
+    callback dismiss();
+    /// Esc 之外的按键先问这里；返回 reject 就照常冒泡。
+    callback keys(KeyEvent) -> EventResult;
+    background: Theme.scrim;
+    forward-focus: dialog-keys;
+    init => { if (root.focus-self) { dialog-keys.focus(); } }
+    dialog-keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape && root.dismissable) { root.dismiss(); return accept; }
+            return root.keys(event);
+        }
+        // 吃掉点在遮罩上的点击，别漏到下面的界面去。
+        TouchArea { clicked => { if (root.dismissable) { root.dismiss(); } } }
+        Rectangle {
+            width: min(root.dialog-width, root.width - 32px);
+            height: root.dialog-height > 0px ? min(root.dialog-height, root.height - 32px) : box.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Theme.panel;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: root.accent ? Theme.accent-line : Theme.line;
+            TouchArea { }
+            box := VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+                if root.title != "": HorizontalLayout {
+                    Text {
+                        text: root.title;
+                        color: Theme.text;
+                        font-size: Theme.heading-size;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    if root.closable: Btn { width: 36px; label: "×"; accessible-label: "关闭"; clicked => { root.dismiss(); } }
+                }
+                @children
+            }
+        }
     }
 }

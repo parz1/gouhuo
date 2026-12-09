@@ -77,7 +77,7 @@ export component SettingsSidebar inherits Rectangle {
         height: 36px;
         spacing: 10px;
         Btn { width: 32px; label: "←"; accessible-label: "返回"; clicked => { root.back(); } }
-        Text { text: "设置"; color: Theme.text; font-size: 18px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: "设置"; color: Theme.text; font-size: Theme.heading-size; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
     }
     Rectangle { x: 16px; y: 80px; width: parent.width - 32px; height: 1px; background: Theme.line; }
     ScrollView {

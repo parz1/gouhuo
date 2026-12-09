@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Theme, Btn } from "theme.slint";
+import { Theme, Btn, Dialog } from "theme.slint";
 import { ScrollView } from "std-widgets.slint";
 
 export component HistoryPanel inherits VerticalLayout {
@@ -34,44 +34,24 @@ export component HistoryPanel inherits VerticalLayout {
     }
 }
 
-export component ClearHistoryDialog inherits Rectangle {
-    callback dismiss();
+export component ClearHistoryDialog inherits Dialog {
     callback confirm();
-    background: #000000b0;
     property <bool> confirm-focused: false;
-    forward-focus: dialog-focus;
-    dialog-focus := FocusScope {
-        key-pressed(event) => {
-            if (event.text == Key.Tab) {
-                root.confirm-focused = !root.confirm-focused;
-                if (root.confirm-focused) { confirm-button.focus(); } else { cancel.focus(); }
-                return accept;
-            }
-            if (event.text == Key.Escape) { root.dismiss(); return accept; }
-            return reject;
-        }
-        TouchArea { clicked => { root.dismiss(); } }
-        dialog := Rectangle {
-            x: (root.width - self.width) / 2;
-            y: (root.height - self.height) / 2;
-            width: min(420px, root.width - 24px);
-            height: min(280px, root.height - 24px);
-            background: Theme.panel;
-            border-radius: 12px;
-            TouchArea { }
-            VerticalLayout {
-                padding: 20px;
-                spacing: 14px;
-                Text { text: "清除连接历史？"; color: Theme.text; font-size: 18px; font-weight: 600; }
-                Text { text: "本机历史和恢复副本将被清除。之后的新连接仍会记录，已导出的文件会保留。"; color: Theme.dim; font-size: 13px; wrap: word-wrap; }
-                Rectangle { vertical-stretch: 1; background: transparent; }
-                HorizontalLayout {
-                    spacing: 8px;
-                    cancel := Btn { label: "保留记录"; clicked => { root.dismiss(); } }
-                    confirm-button := Btn { label: "确认清除"; clicked => { root.confirm(); } }
-                }
-            }
-        }
-    }
+    title: "清除连接历史？";
+    focus-self: false;
     init => { cancel.focus(); }
+    keys(event) => {
+        if (event.text == Key.Tab) {
+            root.confirm-focused = !root.confirm-focused;
+            if (root.confirm-focused) { confirm-button.focus(); } else { cancel.focus(); }
+            return accept;
+        }
+        return reject;
+    }
+    Text { text: "本机历史和恢复副本将被清除。之后的新连接仍会记录，已导出的文件会保留。"; color: Theme.dim; font-size: 13px; wrap: word-wrap; }
+    HorizontalLayout {
+        spacing: 8px;
+        cancel := Btn { label: "保留记录"; clicked => { root.dismiss(); } }
+        confirm-button := Btn { label: "确认清除"; clicked => { root.confirm(); } }
+    }
 }

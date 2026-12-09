@@ -13,7 +13,7 @@
 // 每一步停在哪儿由 Rust 那边说了算（mode），这里只管把它画出来。
 // 为什么要这几步、各自防的是什么，见 src/join.rs。
 
-import { Theme, Btn, Field } from "theme.slint";
+import { Theme, Btn, Field, Card, Notice } from "theme.slint";
 import { ScrollView } from "std-widgets.slint";
 
 /// 首页下面那一排里的一个服务器。
@@ -245,31 +245,27 @@ export component Home inherits Rectangle {
                         background: Theme.accent;
                     }
                 }
-                if root.report && !root.checking: Rectangle {
+                if root.report && !root.checking: Card {
                     background: Theme.panel;
-                    border-radius: Theme.radius;
-                    border-width: 1px;
                     border-color: Theme.line;
-                    VerticalLayout {
-                        padding: 12px;
-                        spacing: 6px;
-                        Text {
-                            text: root.check-headline;
-                            color: root.check-level >= 3 ? Theme.danger : root.check-level == 2 ? Theme.warn : root.check-level == 1 ? Theme.speaking : Theme.text;
-                            font-size: 14px;
-                            font-weight: 600;
-                            wrap: word-wrap;
-                        }
-                        ScrollView {
-                            height: root.narrow ? 150px : 190px;
-                            TextInput { text: root.check-text; read-only: true; single-line: false; color: Theme.dim; font-size: 12px; wrap: word-wrap; accessible-label: "体检报告"; }
-                        }
-                        Text {
-                            text: root.check-saved != "" ? root.check-saved : "选中文字 Ctrl+C 复制，或保存为文件发给服主。";
-                            color: Theme.faint;
-                            font-size: 11px;
-                            wrap: word-wrap;
-                        }
+                    inset: 12px;
+                    gap: 6px;
+                    Text {
+                        text: root.check-headline;
+                        color: root.check-level >= 3 ? Theme.danger : root.check-level == 2 ? Theme.warn : root.check-level == 1 ? Theme.speaking : Theme.text;
+                        font-size: 14px;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+                    ScrollView {
+                        height: root.narrow ? 150px : 190px;
+                        TextInput { text: root.check-text; read-only: true; single-line: false; color: Theme.dim; font-size: 12px; wrap: word-wrap; accessible-label: "体检报告"; }
+                    }
+                    Text {
+                        text: root.check-saved != "" ? root.check-saved : "选中文字 Ctrl+C 复制，或保存为文件发给服主。";
+                        color: Theme.faint;
+                        font-size: 11px;
+                        wrap: word-wrap;
                     }
                 }
 
@@ -343,30 +339,7 @@ export component Home inherits Rectangle {
 
                 // ---- 报错：占住位置一起显示，别用弹窗 ----
                 // 弹窗一关用户就想不起来刚才说了什么，而这几行恰恰是要照着做的。
-                if root.failed: Rectangle {
-                    background: #2a1d1d;
-                    border-radius: Theme.radius;
-                    border-width: 1px;
-                    border-color: #4a2b28;
-
-                    VerticalLayout {
-                        padding: 12px;
-                        spacing: 5px;
-                        Text {
-                            text: root.error-headline;
-                            color: Theme.danger;
-                            font-size: 14px;
-                            font-weight: 600;
-                            wrap: word-wrap;
-                        }
-                        Text {
-                            text: root.error-advice;
-                            color: Theme.dim;
-                            font-size: 12px;
-                            wrap: word-wrap;
-                        }
-                    }
-                }
+                if root.failed: Notice { danger: true; title: root.error-headline; text: root.error-advice; }
 
                 // ---- 按钮 ----
                 HorizontalLayout {
