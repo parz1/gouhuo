@@ -10,8 +10,8 @@ component NavigationItem inherits Rectangle {
     in property <bool> badge;
     callback clicked();
     height: 44px;
-    border-radius: 8px;
-    background: root.selected ? #25334b : touch.has-hover ? Theme.hover : transparent;
+    border-radius: Theme.radius;
+    background: root.selected ? Theme.active-surface : touch.has-hover ? Theme.hover : transparent;
     border-width: keyboard.has-focus ? 1px : 0px;
     border-color: Theme.accent;
     accessible-role: button;
@@ -38,11 +38,11 @@ component NavigationItem inherits Rectangle {
             width: 18px; height: 18px;
             y: (parent.height - self.height) / 2;
             source: root.icon;
-            colorize: root.selected ? #97baff : Theme.dim;
+            colorize: root.selected ? Theme.accent : Theme.dim;
         }
         Text {
             text: root.label;
-            color: root.selected ? #c5d9ff : Theme.dim;
+            color: root.selected ? Theme.accent-hover : Theme.dim;
             font-size: 13px;
             font-weight: root.selected ? 600 : 400;
             vertical-alignment: center;
@@ -77,9 +77,9 @@ export component SettingsSidebar inherits Rectangle {
         height: 36px;
         spacing: 10px;
         Btn { width: 32px; label: "←"; accessible-label: "返回"; clicked => { root.back(); } }
-        Text { text: "设置"; color: Theme.text; font-size: 18px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: "设置"; color: Theme.text; font-size: 18px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
     }
-    Text { x: 16px; y: 76px; text: "偏好设置"; color: Theme.faint; font-size: 11px; }
+    Rectangle { x: 16px; y: 80px; width: parent.width - 32px; height: 1px; background: Theme.line; }
     ScrollView {
         y: 100px;
         width: root.width;
@@ -90,7 +90,7 @@ export component SettingsSidebar inherits Rectangle {
             spacing: 4px;
             for title[i] in ["音频与说话", "通知", "常规", "版本更新", "连接历史"]: NavigationItem {
                 label: title;
-                icon: i == 0 ? @image-url("call/icons/mic.svg") : i == 1 ? @image-url("icons/bell.svg") : i == 2 ? @image-url("call/icons/settings.svg") : @image-url("icons/update.svg");
+                icon: i == 0 ? @image-url("call/icons/mic.svg") : i == 1 ? @image-url("icons/bell.svg") : i == 2 ? @image-url("call/icons/settings.svg") : i == 3 ? @image-url("icons/update.svg") : @image-url("icons/history.svg");
                 selected: root.selected == i;
                 compact: root.compact;
                 badge: i == 3 && root.has-update;
@@ -103,7 +103,7 @@ export component SettingsSidebar inherits Rectangle {
         width: parent.width - 32px;
         height: 36px;
         spacing: 5px;
-        Text { text: "更改自动保存"; color: Theme.dim; font-size: 11px; }
-        Text { text: "篝火  v" + root.version; color: Theme.faint; font-size: 10px; overflow: elide; }
+        Text { text: "更改自动保存"; color: Theme.dim; font-size: Theme.caption-size; }
+        Text { text: "篝火  v" + root.version; color: Theme.faint; font-size: 11px; overflow: elide; }
     }
 }

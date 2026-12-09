@@ -15,16 +15,21 @@ export global Theme {
     out property <color> line: #2e323a;
 
     out property <color> text: #e6e8ec;
-    out property <color> dim: #868c96;
-    out property <color> faint: #5b616b;
+    out property <color> dim: #aab0b6;
+    out property <color> faint: #9299a2;
 
-    out property <color> accent: #5b8def;
-    out property <color> accent-hover: #6f9bf2;
+    out property <color> accent: #e7ad58;
+    out property <color> accent-hover: #f2c680;
     out property <color> speaking: #3fbf6d;
     out property <color> danger: #e05a52;
     out property <color> warn: #d9a441;
 
-    out property <length> radius: 8px;
+    out property <color> on-accent: #211a10;
+    out property <color> active-surface: #302b25;
+    out property <length> title-size: 22px;
+    out property <length> body-size: 13px;
+    out property <length> caption-size: 12px;
+    out property <length> radius: 6px;
     out property <length> gap: 8px;
     out property <length> pad: 14px;
 
@@ -35,6 +40,7 @@ export global Theme {
 export component Btn inherits Rectangle {
     in property <string> label;
     in property <bool> primary: false;
+    in property <bool> selected: false;
     in property <bool> enabled: true;
     callback clicked();
 
@@ -45,8 +51,8 @@ export component Btn inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
     forward-focus: keyboard;
-    border-width: keyboard.has-focus ? 2px : 0px;
-    border-color: Theme.accent-hover;
+    border-width: keyboard.has-focus ? 2px : root.primary ? 0px : 1px;
+    border-color: keyboard.has-focus ? Theme.accent-hover : root.selected ? #705436 : Theme.line;
     keyboard := FocusScope {
         enabled: root.enabled;
         key-pressed(event) => {
@@ -63,15 +69,16 @@ export component Btn inherits Rectangle {
     background: !root.enabled
         ? Theme.raised
         : root.primary
-            ? (touch.has-hover ? Theme.accent-hover : Theme.accent)
-            : (touch.has-hover ? Theme.hover : Theme.raised);
+            ? (touch.pressed ? Theme.accent : touch.has-hover ? Theme.accent-hover : Theme.accent)
+            : root.selected ? Theme.active-surface : (touch.has-hover ? Theme.hover : Theme.raised);
     animate background { duration: 120ms; }
 
     Text {
         text: root.label;
-        color: root.enabled ? (root.primary ? #ffffff : Theme.text) : Theme.faint;
+        color: root.enabled ? (root.primary ? Theme.on-accent : root.selected ? Theme.accent-hover : Theme.text) : Theme.faint;
         font-family: Theme.font;
-        font-size: 14px;
+        font-size: Theme.body-size;
+        font-weight: root.primary || root.selected ? 600 : 400;
         overflow: elide;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -105,11 +112,13 @@ export component Field inherits Rectangle {
     // 用户根本不知道该往里填什么 —— 邀请链接那个框尤其如此。
     Text {
         x: 12px;
+        width: parent.width - 24px;
+        overflow: elide;
         visible: root.text == "";
         text: root.placeholder;
         color: Theme.faint;
         font-family: Theme.font;
-        font-size: 14px;
+        font-size: Theme.body-size;
         vertical-alignment: center;
         height: 100%;
     }
@@ -121,7 +130,7 @@ export component Field inherits Rectangle {
         text <=> root.text;
         color: Theme.text;
         font-family: Theme.font;
-        font-size: 14px;
+        font-size: Theme.body-size;
         vertical-alignment: center;
         single-line: true;
         input-type: root.password ? InputType.password : InputType.text;

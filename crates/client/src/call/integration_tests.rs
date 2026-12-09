@@ -322,7 +322,7 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     // Give the real remote StoneSeat delegate focus, then close its menu.
     settle(&window);
     let geometry = app.get_scene_geometry().row_data(1).unwrap();
-    click(&app, 209.0 + geometry.x, 57.0 + geometry.y);
+    click(&app, 209.0 + geometry.x, 49.0 + geometry.y);
     settle(&window);
     assert_eq!(
         app.get_member_id(),
@@ -536,7 +536,7 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     let target = deleted.clone();
     app.on_delete_channel(move |id| target.set(id));
 
-    let position = slint::LogicalPosition::new(40.0, 116.0);
+    let position = slint::LogicalPosition::new(40.0, 108.0);
     app.window()
         .dispatch_event(WindowEvent::PointerMoved { position });
     app.window().dispatch_event(WindowEvent::PointerPressed {
@@ -561,7 +561,7 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
 
     // The visible menu button follows the same route. Deleting requires a
     // second, explicit action, and Escape must cancel it without a request.
-    click(&app, 184.0, 116.0);
+    click(&app, 184.0, 108.0);
     settle(&window);
     key(&app, slint::platform::Key::UpArrow);
     key(&app, slint::platform::Key::Return);
@@ -570,12 +570,12 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     key(&app, slint::platform::Key::Escape);
     settle(&window);
     assert_eq!(deleted.get(), 0);
-    click(&app, 184.0, 116.0);
+    click(&app, 184.0, 108.0);
     settle(&window);
     key(&app, slint::platform::Key::UpArrow);
     key(&app, slint::platform::Key::Return);
     settle(&window);
-    click(&app, 148.0, 207.0);
+    click(&app, 148.0, 199.0);
     settle(&window);
     assert_eq!(
         deleted.get(),
@@ -583,7 +583,7 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
         "confirmation must delete the selected channel"
     );
     // Even an administrator cannot delete the root channel.
-    click(&app, 184.0, 80.0);
+    click(&app, 184.0, 72.0);
     settle(&window);
     key(&app, slint::platform::Key::UpArrow);
     key(&app, slint::platform::Key::Return);

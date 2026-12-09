@@ -14,8 +14,8 @@ export component ChatPane inherits Rectangle {
         ScrollView {
             vertical-stretch: 1;
             VerticalLayout {
-                padding: 12px;
-                spacing: 10px;
+                padding: 14px;
+                spacing: 14px;
                 alignment: start;
                 if root.lines.length == 0: Text { text: "发个链接、报个坐标。频道文字在离开后清除。"; color: CallTokens.dim; font-size: 12px; wrap: word-wrap; }
                 for line in root.lines: VerticalLayout {
@@ -23,12 +23,13 @@ export component ChatPane inherits Rectangle {
                     HorizontalLayout {
                         spacing: 8px;
                         Text { text: line.sender; min-width: 0; overflow: elide; color: line.is-me ? CallTokens.warm : CallTokens.text; font-size: 13px; font-weight: 600; }
-                        Text { text: line.time; color: CallTokens.dim; font-size: 11px; }
+                        Text { text: line.time; vertical-alignment: center; color: CallTokens.dim; font-size: 11px; }
                     }
                     Text { text: line.body; color: CallTokens.text; font-size: 14px; wrap: word-wrap; }
                 }
             }
         }
+        Rectangle { height: 1px; background: CallTokens.line; }
         HorizontalLayout {
             height: 58px;
             padding: 10px;

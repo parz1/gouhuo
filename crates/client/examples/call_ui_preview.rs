@@ -111,6 +111,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::env::var_os("GOUHUO_PREVIEW_OUTPUT").unwrap_or_else(|| "docs/design/rebuild".into()),
     );
     std::fs::create_dir_all(&folder)?;
+    if std::env::args().any(|arg| arg == "--home-only") {
+        let stage = std::cell::RefCell::new(campfire::Stage::close_up());
+        stage.borrow_mut().set_channel(0);
+        let weak = app.as_weak();
+        app.on_home_fire_resized(move |width, height| {
+            let mut stage = stage.borrow_mut();
+            if stage.set_size((width, height)) {
+                weak.unwrap().set_home_fire(stage.still());
+            }
+        });
+        app.set_connected(false);
+        app.set_show_settings(false);
+        app.set_has_hero(false);
+        app.set_has_servers(false);
+        for (width, height) in [(400, 360), (760, 520)] {
+            render(
+                &window,
+                width,
+                height,
+                1.0,
+                &folder.join(format!("home-{width}x{height}.png")),
+            );
+        }
+        return Ok(());
+    }
     let settings_keyboard_only = std::env::args().any(|arg| arg == "--settings-keyboard-only");
     if settings_keyboard_only || std::env::args().any(|arg| arg == "--settings-only") {
         let downloads = Rc::new(std::cell::Cell::new(0));
@@ -840,7 +865,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     113.0,
                     113.0,
                     (246, 262, 390, 290),
-                    (48, 264, 110, 270),
+                    (48, 270, 110, 276),
                 )
             } else {
                 (
@@ -850,7 +875,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     160.0,
                     175.0,
                     (280, 466, 474, 494),
-                    (48, 468, 120, 474),
+                    (48, 472, 120, 478),
                 )
             };
         click(&app, mode_x, dock_y);

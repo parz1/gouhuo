@@ -15,10 +15,10 @@ export component UpdatePanel inherits VerticalLayout {
     spacing: 16px;
 
     Rectangle {
-        background: root.status == 3 ? #1e293b : Theme.panel;
-        border-radius: 12px;
+        background: root.status == 3 ? Theme.active-surface : Theme.panel;
+        border-radius: 8px;
         border-width: 1px;
-        border-color: root.status == 3 ? #385782 : Theme.line;
+        border-color: root.status == 3 ? #705436 : Theme.line;
         VerticalLayout {
             padding: 20px;
             spacing: 16px;
@@ -27,7 +27,7 @@ export component UpdatePanel inherits VerticalLayout {
                 Rectangle {
                     width: 44px;
                     height: 44px;
-                    border-radius: 12px;
+                    border-radius: 8px;
                     background: Theme.raised;
                     Image { x: 10px; y: 10px; width: 24px; height: 24px; source: @image-url("icons/flame.svg"); }
                 }
@@ -93,7 +93,7 @@ export component UpdatePanel inherits VerticalLayout {
     }
     Rectangle {
         background: Theme.panel;
-        border-radius: 12px;
+        border-radius: 8px;
         border-width: 1px;
         border-color: Theme.line;
         VerticalLayout {
@@ -137,7 +137,7 @@ export component UpdateDialog inherits Rectangle {
             background: Theme.panel;
             border-radius: 16px;
             border-width: 1px;
-            border-color: #385782;
+            border-color: #705436;
             TouchArea {}
             content := VerticalLayout {
                 padding: 24px;
@@ -148,7 +148,7 @@ export component UpdateDialog inherits Rectangle {
                 }
                 Rectangle {
                     height: 64px;
-                    background: #1e293b;
+                    background: Theme.active-surface;
                     border-radius: 8px;
                     HorizontalLayout {
                         padding: 16px;

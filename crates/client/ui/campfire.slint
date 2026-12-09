@@ -142,13 +142,20 @@ component StoneSeat {
     Rectangle {
         y: root.up ? 0 : root.s + 4px;
         height: 20px;
-        width: Math.min(label.preferred-width + 14px, parent.width);
+        width: Math.min(label.preferred-width + (root.talking ? 23px : 14px), parent.width);
         x: (parent.width - self.width) / 2;
         border-radius: 4px;
-        background: #101114b8;
+        background: root.talking ? #182820e8 : #101114d8;
+        if root.talking: Rectangle {
+            x: 7px; y: (parent.height - self.height) / 2;
+            width: 5px; height: 5px; border-radius: 2.5px; background: CallTokens.speaking;
+        }
         label := Text {
             text: root.data.name + (root.data.is-me ? "（我）" : "");
-            width: parent.width - 14px;
+            x: root.talking ? 16px : 7px;
+            width: parent.width - self.x - 7px;
+            height: 100%;
+            font-weight: root.talking ? 600 : 400;
             color: root.talking ? #ffffff : (root.data.is-me ? CallTokens.warm : Theme.dim);
             font-size: 12px;
             horizontal-alignment: center;

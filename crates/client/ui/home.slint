@@ -179,10 +179,9 @@ export component Home inherits Rectangle {
                 spacing: 10px;
 
                 // ---- 一行小字：现在是什么情况 ----
-                Text {
+                if !root.form: Text {
                     text: root.connecting ? "正在加入"
                         : root.report ? "网络体检"
-                        : root.form ? (root.has-servers ? "加入新服务器" : "第一次来")
                         : root.asking-code ? "私人服务器"
                         : root.asking-trust ? "第一次连这台服务器，先核对一下"
                         : root.failed ? "没能加入"
@@ -193,12 +192,20 @@ export component Home inherits Rectangle {
                 }
 
                 // ---- 大字：哪个服务器 ----
-                if !root.form || !root.has-servers: Text {
-                    text: root.form ? "来篝火边坐坐" : root.hero-name;
-                    color: Theme.text;
-                    font-size: root.narrow ? 22px : 26px;
-                    font-weight: 600;
-                    overflow: elide;
+                HorizontalLayout {
+                    spacing: 9px;
+                    Rectangle {
+                        width: root.narrow ? 22px : 26px;
+                        Image { width: parent.width; height: self.width; y: (parent.height - self.height) / 2; source: @image-url("icons/flame.svg"); }
+                    }
+                    Text {
+                        text: root.form ? "加入服务器" : root.hero-name;
+                        min-width: 0; horizontal-stretch: 1; overflow: elide;
+                        vertical-alignment: center;
+                        color: Theme.text;
+                        font-size: root.narrow ? Theme.title-size : 28px;
+                        font-weight: 600;
+                    }
                 }
 
                 // 名字下面一行：地址，和上次什么时候来的。没有名字时大字就是地址，别再写一遍。
@@ -277,7 +284,7 @@ export component Home inherits Rectangle {
                 if root.form: Text {
                     text: root.address-hint != ""
                         ? root.address-hint
-                        : "域名、IP、https:// 加入页地址，或者 gouhuo:// 邀请链接，都行。";
+                        : "粘贴好友发来的链接，或输入服务器域名、IP。";
                     color: root.address-bad ? Theme.danger : Theme.faint;
                     font-size: 12px;
                     wrap: word-wrap;
@@ -529,6 +536,7 @@ export component Home inherits Rectangle {
                             horizontal-stretch: 1;
                             Text {
                                 text: row.name != "" ? row.name : row.address;
+                                font-weight: 600;
                                 color: Theme.text;
                                 font-size: 14px;
                                 overflow: elide;
@@ -543,6 +551,7 @@ export component Home inherits Rectangle {
 
                         if root.forget-armed != row.id: Text {
                             text: row.used;
+                            max-width: root.narrow ? 82px : 130px; overflow: elide;
                             color: Theme.faint;
                             font-size: 12px;
                             vertical-alignment: center;

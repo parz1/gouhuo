@@ -58,7 +58,7 @@ export component ChannelNavigator inherits Rectangle {
     }
     VerticalLayout {
         spacing: 0;
-        Rectangle { height: 56px; Text { x: 12px; width: parent.width - 24px; height: 100%; text: root.server; min-width: 0; overflow: elide; color: CallTokens.text; font-size: 15px; font-weight: 600; vertical-alignment: center; } }
+        Rectangle { height: CallTokens.header-height; Text { x: 12px; width: parent.width - 24px; height: 100%; text: root.server; min-width: 0; overflow: elide; color: CallTokens.text; font-size: 15px; font-weight: 600; vertical-alignment: center; } }
         Rectangle { height: 1px; background: CallTokens.line; }
         list-focus := FocusScope {
             vertical-stretch: 1;
@@ -87,7 +87,11 @@ export component ChannelNavigator inherits Rectangle {
                             border-radius: 6px;
                             border-width: list-focus.has-focus && root.cursor-id == row.id && root.cursor-channel == row.is-channel ? 2px : 0px;
                             border-color: CallTokens.warm;
-                            background: row.is-channel && row.is-current ? CallTokens.raised : row-touch.has-hover ? CallTokens.hover : transparent;
+                            background: row.is-channel && row.is-current ? CallTokens.channel-active : row-touch.has-hover ? CallTokens.hover : transparent;
+                            if row.is-channel && row.is-current: Rectangle {
+                                x: 0; y: (parent.height - self.height) / 2;
+                                width: 3px; height: 14px; border-radius: 1.5px; background: CallTokens.warm;
+                            }
                             accessible-role: button;
                             accessible-label: row.name + (row.is-channel ? "，频道，" + row.count + " 人" : row.is-me ? "，我" : row.deafened ? "，关闭声音" : row.muted ? "，闭麦" : row.speaking && !root.stale ? "，正在说话" : "")
                                 + (row.is-channel || row.net-level < 2 ? "" : row.net-level >= 3 ? "，网络差，" + row.net-summary : "，网络有波动，" + row.net-summary);
@@ -100,6 +104,10 @@ export component ChannelNavigator inherits Rectangle {
                                 padding-left: 8px + Math.min(row.depth * 10px, 30px);
                                 padding-right: row.is-channel ? 42px : 6px;
                                 spacing: 6px;
+                                if row.is-channel: Rectangle {
+                                    width: 14px;
+                                    Image { width: 13px; height: 13px; y: (parent.height - self.height) / 2; source: @image-url("icons/channel.svg"); colorize: row.is-current ? CallTokens.warm : CallTokens.dim; }
+                                }
                                 if !row.is-channel: Rectangle { width: 14px; height: 100%; Image {
                                     x: 0; y: (parent.height - self.height) / 2;
                                     source: row.deafened ? @image-url("icons/headphones-off.svg") : row.muted ? @image-url("icons/mic-off.svg") : @image-url("icons/mic.svg");
@@ -107,7 +115,8 @@ export component ChannelNavigator inherits Rectangle {
                                     height: 14px;
                                     colorize: !root.stale && (row.is-me ? root.sending : row.speaking) ? CallTokens.speaking : row.deafened || row.muted ? CallTokens.warm : CallTokens.dim;
                                 } }
-                                Text { text: row.name + (row.is-me ? "（我）" : ""); min-width: 0; horizontal-stretch: 1; overflow: elide; color: row.is-me ? CallTokens.warm : CallTokens.text; font-size: row.is-channel ? 13px : 14px; font-weight: row.is-channel ? 600 : 400; vertical-alignment: center; }
+                                Text { text: row.name; min-width: 0; horizontal-stretch: 1; overflow: elide; color: CallTokens.text; font-size: 13px; font-weight: row.is-channel ? 600 : 400; vertical-alignment: center; }
+                                if row.is-me: Text { text: "我"; color: CallTokens.warm; font-size: 11px; vertical-alignment: center; }
                                 if row.is-channel: Text { text: row.count; color: CallTokens.dim; font-size: 11px; vertical-alignment: center; }
                                 if !row.is-channel && !row.is-me && row.volume != 100: Text { text: row.volume == 0 ? "静音" : row.volume + "%"; color: CallTokens.warm; font-size: 10px; vertical-alignment: center; }
                                 // 网络差才写字，好的时候只亮三格 —— 名单是给人扫一眼的。
