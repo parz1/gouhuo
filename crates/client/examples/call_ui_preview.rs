@@ -452,7 +452,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 scale,
                 &folder.join(format!("category-reset-{suffix}.png")),
             );
-            click(&app, 310.0, 186.0);
+            click(&app, 310.0, 156.0);
             assert!(app.get_ptt_mode(), "switching categories after scrolling must leave the new mode control reachable ({scale}x DPI)");
         }
         println!(
