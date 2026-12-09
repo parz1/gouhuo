@@ -144,9 +144,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if settings_keyboard_only || std::env::args().any(|arg| arg == "--settings-only") {
         let downloads = Rc::new(std::cell::Cell::new(0));
         let count = downloads.clone();
-        app.on_download_update(move || count.set(count.get() + 1));
+        app.global::<Updates>()
+            .on_download_installer(move || count.set(count.get() + 1));
         app.set_show_settings(true);
-        app.set_current_version(env!("CARGO_PKG_VERSION").into());
+        app.global::<Updates>()
+            .set_current_version(env!("CARGO_PKG_VERSION").into());
         app.set_capture_devices(
             Rc::new(slint::VecModel::from(vec!["系统默认麦克风".into()])).into(),
         );
@@ -154,12 +156,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Rc::new(slint::VecModel::from(vec!["系统默认扬声器".into()])).into(),
         );
         app.set_capture_in_use("系统默认麦克风".into());
-        app.set_history_available(true);
-        app.set_history_summary("最近状态：等待重连 · 2026-10-06 08:30:02 UTC".into());
-        app.set_history_report("2026-10-06 08:30:02 UTC\n等待重连 · 本机连接 9ab1a4c0 · 第 1 代\n重连第 2 次，等待 2.0 秒\n长时间未收到服务器响应 · 本机观测\n\n2026-10-06 08:20:00 UTC\n服务器已连接 · 本机连接 9ab1a4c0 · 第 1 代".into());
+        let history = app.global::<History>();
+        history.set_available(true);
+        history.set_summary("最近状态：等待重连 · 2026-10-06 08:30:02 UTC".into());
+        history.set_report("2026-10-06 08:30:02 UTC\n等待重连 · 本机连接 9ab1a4c0 · 第 1 代\n重连第 2 次，等待 2.0 秒\n长时间未收到服务器响应 · 本机观测\n\n2026-10-06 08:20:00 UTC\n服务器已连接 · 本机连接 9ab1a4c0 · 第 1 代".into());
         let clears = Rc::new(std::cell::Cell::new(0));
         let count = clears.clone();
-        app.on_clear_history(move || count.set(count.get() + 1));
+        app.global::<History>()
+            .on_clear(move || count.set(count.get() + 1));
         if settings_keyboard_only {
             app.set_settings_tab(0);
             render(
@@ -202,7 +206,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             render(&window, 400, 360, 1.0, &folder.join("history-offline.png"));
             assert!(app.get_show_settings());
             assert_eq!(app.get_settings_tab(), 4);
-            app.set_show_clear_history(true);
+            app.global::<History>().set_show_clear(true);
             render(
                 &window,
                 400,
@@ -211,23 +215,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &folder.join("history-clear-confirmation.png"),
             );
             key(&app, slint::platform::Key::Escape);
-            assert!(!app.get_show_clear_history());
+            assert!(!app.global::<History>().get_show_clear());
             assert_eq!(clears.get(), 0, "Escape must not clear history");
             key(&app, " ");
             assert!(
-                app.get_show_clear_history(),
+                app.global::<History>().get_show_clear(),
                 "dismissal must restore clear-button focus"
             );
             key(&app, slint::platform::Key::Tab);
             key(&app, slint::platform::Key::Tab);
             key(&app, " ");
             assert!(
-                !app.get_show_clear_history(),
+                !app.global::<History>().get_show_clear(),
                 "Tab must cycle within the confirmation dialog"
             );
             assert_eq!(clears.get(), 0);
             key(&app, " ");
-            assert!(app.get_show_clear_history());
+            assert!(app.global::<History>().get_show_clear());
             key(&app, slint::platform::Key::Tab);
             key(&app, slint::platform::Key::Return);
             assert_eq!(
@@ -235,7 +239,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 1,
                 "only explicit confirmation may request clear"
             );
-            assert!(!app.get_show_clear_history());
+            assert!(!app.global::<History>().get_show_clear());
 
             render(
                 &window,
@@ -325,10 +329,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 app.set_settings_tab(3);
                 for status in 0..5 {
-                    app.set_update_status(status);
-                    app.set_update_checked(status == 2 || status == 3);
-                    app.set_update_version(if status == 3 { "0.4.0" } else { "" }.into());
-                    app.set_update_error(
+                    let updates = app.global::<Updates>();
+                    updates.set_status(status);
+                    updates.set_checked(status == 2 || status == 3);
+                    updates.set_latest_version(if status == 3 { "0.4.0" } else { "" }.into());
+                    updates.set_error(
                         if status == 4 {
                             "暂时无法连接发布服务，请检查网络后重试。"
                         } else {
@@ -344,13 +349,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         &folder.join(format!("update-{status}-{w}.png")),
                     );
                 }
-                app.set_update_status(3);
-                app.set_update_version("0.4.0".into());
-                app.set_update_error("".into());
-                app.set_update_source("官方更新源".into());
-                app.set_update_notes("改善设置页与更新提醒。\n新增官方更新源，失败时自动切换 GitHub。\n安装后保留原有身份和偏好设置。".into());
-                app.set_update_has_download(true);
-                app.set_show_update_dialog(true);
+                let updates = app.global::<Updates>();
+                updates.set_status(3);
+                updates.set_latest_version("0.4.0".into());
+                updates.set_error("".into());
+                updates.set_source("官方更新源".into());
+                updates.set_notes("改善设置页与更新提醒。\n新增官方更新源，失败时自动切换 GitHub。\n安装后保留原有身份和偏好设置。".into());
+                updates.set_has_download(true);
+                updates.set_show_dialog(true);
                 render(
                     &window,
                     w,
@@ -372,15 +378,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
                 key(&app, slint::platform::Key::Escape);
                 assert!(
-                    !app.get_show_update_dialog(),
+                    !app.global::<Updates>().get_show_dialog(),
                     "Escape must close the update dialog"
                 );
                 assert_eq!(
-                    app.get_update_version(),
+                    app.global::<Updates>().get_latest_version(),
                     "0.4.0",
                     "dismissal preserves release information"
                 );
-                app.set_show_update_dialog(true);
+                app.global::<Updates>().set_show_dialog(true);
                 render(
                     &window,
                     w,
@@ -391,10 +397,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 key(&app, slint::platform::Key::Tab);
                 key(&app, " ");
                 assert!(
-                    !app.get_show_update_dialog(),
+                    !app.global::<Updates>().get_show_dialog(),
                     "the close button must work with Tab and Space"
                 );
-                app.set_show_update_dialog(true);
+                app.global::<Updates>().set_show_dialog(true);
                 render(
                     &window,
                     w,
@@ -404,7 +410,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
                 click(&app, 2.0, 2.0);
                 assert!(
-                    !app.get_show_update_dialog(),
+                    !app.global::<Updates>().get_show_dialog(),
                     "the backdrop must dismiss the dialog"
                 );
             }

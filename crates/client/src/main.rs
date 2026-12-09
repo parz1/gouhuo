@@ -191,11 +191,12 @@ fn run(instance_key: &str) -> Result<(), Failure> {
             .into(),
     );
     app.set_vad_level(db_to_level(stored.vad_threshold_db));
-    app.set_cue_sounds(stored.cue_sounds);
-    app.set_announce_names(stored.announce_names);
-    app.set_cue_volume(stored.cue_volume as f32 / 100.0);
-    app.set_close_action(stored.close_action.index());
-    app.set_check_updates(stored.check_updates);
+    let prefs = app.global::<Prefs>();
+    prefs.set_cue_sounds(stored.cue_sounds);
+    prefs.set_announce_names(stored.announce_names);
+    prefs.set_cue_volume(stored.cue_volume as f32 / 100.0);
+    prefs.set_close_action(stored.close_action.index());
+    prefs.set_check_updates(stored.check_updates);
     if let Some(hotkeys) = &hotkeys {
         hotkeys.set_ptt(stored.ptt_key);
     }
@@ -320,11 +321,12 @@ fn run(instance_key: &str) -> Result<(), Failure> {
 
 /// 检查更新：开关、「去下载」，以及启动时查一次。
 fn wire_update(app: &App, state: &Arc<Mutex<State>>) {
-    app.set_current_version(env!("CARGO_PKG_VERSION").into());
+    app.global::<Updates>()
+        .set_current_version(env!("CARGO_PKG_VERSION").into());
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_set_check_updates(move |on| {
+        app.global::<Prefs>().on_set_check_updates(move |on| {
             let mut locked = state.lock().expect("state poisoned");
             locked.settings.check_updates = on;
             if let Some(updates) = &locked.engine_updates {
@@ -332,7 +334,7 @@ fn wire_update(app: &App, state: &Arc<Mutex<State>>) {
             }
             locked.persist_settings();
             if let Some(app) = weak.upgrade() {
-                app.set_check_updates(on);
+                app.global::<Prefs>().set_check_updates(on);
             }
         });
     }
@@ -340,56 +342,66 @@ fn wire_update(app: &App, state: &Arc<Mutex<State>>) {
     let url = Arc::new(Mutex::new((String::new(), String::new())));
     {
         let url = Arc::clone(&url);
-        app.on_open_update(move || open_in_browser(&url.lock().expect("url poisoned").0));
+        app.global::<Updates>()
+            .on_open_release_page(move || open_in_browser(&url.lock().expect("url poisoned").0));
     }
     {
         let url = Arc::clone(&url);
-        app.on_download_update(move || open_in_browser(&url.lock().expect("url poisoned").1));
+        app.global::<Updates>()
+            .on_download_installer(move || open_in_browser(&url.lock().expect("url poisoned").1));
     }
     let start: Rc<dyn Fn(bool)> = {
         let weak = app.as_weak();
         Rc::new(move |manual| {
             let Some(app) = weak.upgrade() else { return };
-            if app.get_update_status() == 1 {
+            if app.global::<Updates>().get_status() == 1 {
                 return;
             }
-            app.set_update_status(1);
-            app.set_update_error("".into());
+            let updates = app.global::<Updates>();
+            updates.set_status(1);
+            updates.set_error("".into());
             let weak = weak.clone();
             let url = url.clone();
             update::check_in_background(manual, move |result| {
                 let _ = weak.upgrade_in_event_loop(move |app| match result {
                     update::CheckResult::Available(available) => {
-                        app.set_update_has_download(!available.download_url.is_empty());
-                        app.set_update_notes(available.notes.into());
-                        app.set_update_source(available.source.into());
+                        let updates = app.global::<Updates>();
+                        updates.set_has_download(!available.download_url.is_empty());
+                        updates.set_notes(available.notes.into());
+                        updates.set_source(available.source.into());
                         *url.lock().expect("url poisoned") =
                             (available.url, available.download_url);
-                        app.set_update_version(available.version.clone().into());
-                        app.set_update_reminder_version(available.version.into());
-                        app.set_update_status(3);
-                        app.set_update_checked(true);
+                        let updates = app.global::<Updates>();
+                        updates.set_latest_version(available.version.clone().into());
+                        updates.set_reminder_version(available.version.into());
+                        updates.set_status(3);
+                        updates.set_checked(true);
                         if manual {
-                            app.set_show_update_dialog(true);
+                            app.global::<Updates>().set_show_dialog(true);
                         }
                     }
                     update::CheckResult::Current => {
-                        app.set_update_status(2);
-                        app.set_update_checked(true);
-                        app.set_update_version("".into());
-                        app.set_update_reminder_version("".into());
-                        app.set_show_update_dialog(false);
+                        let updates = app.global::<Updates>();
+                        updates.set_status(2);
+                        updates.set_checked(true);
+                        updates.set_latest_version("".into());
+                        updates.set_reminder_version("".into());
+                        updates.set_show_dialog(false);
                         *url.lock().expect("url poisoned") = (String::new(), String::new());
-                        app.set_update_has_download(false);
-                        app.set_update_notes("".into());
+                        let updates = app.global::<Updates>();
+                        updates.set_has_download(false);
+                        updates.set_notes("".into());
                     }
                     update::CheckResult::Failed => {
-                        app.set_update_status(if app.get_update_version().is_empty() {
-                            4
-                        } else {
-                            3
-                        });
-                        app.set_update_error("暂时无法连接发布服务，请检查网络后重试。".into());
+                        app.global::<Updates>().set_status(
+                            if app.global::<Updates>().get_latest_version().is_empty() {
+                                4
+                            } else {
+                                3
+                            },
+                        );
+                        app.global::<Updates>()
+                            .set_error("暂时无法连接发布服务，请检查网络后重试。".into());
                     }
                 });
             });
@@ -397,7 +409,7 @@ fn wire_update(app: &App, state: &Arc<Mutex<State>>) {
     };
     {
         let start = start.clone();
-        app.on_check_update_now(move || start(true));
+        app.global::<Updates>().on_check_now(move || start(true));
     }
     if state.lock().expect("state poisoned").settings.check_updates
         && update::automatic_check_enabled()
@@ -888,7 +900,7 @@ fn wire_close(app: &App, state: &Arc<Mutex<State>>) {
                 } else {
                     CloseAction::Quit
                 };
-                app.set_close_action(action.index());
+                app.global::<Prefs>().set_close_action(action.index());
                 let mut locked = state.lock().expect("state poisoned");
                 locked.settings.close_action = action;
                 locked.persist_settings();
@@ -904,10 +916,10 @@ fn wire_close(app: &App, state: &Arc<Mutex<State>>) {
     {
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.on_set_close_action(move |index| {
+        app.global::<Prefs>().on_set_close_action(move |index| {
             let action = CloseAction::from_index(index);
             if let Some(app) = weak.upgrade() {
-                app.set_close_action(action.index());
+                app.global::<Prefs>().set_close_action(action.index());
             }
             let mut locked = state.lock().expect("state poisoned");
             locked.settings.close_action = action;

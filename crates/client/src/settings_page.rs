@@ -78,12 +78,12 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_set_cue_sounds(move |on| {
+        app.global::<Prefs>().on_set_cue_sounds(move |on| {
             let mut locked = state.lock().expect("state poisoned");
             locked.settings.cue_sounds = on;
             locked.persist_settings();
             if let Some(app) = weak.upgrade() {
-                app.set_cue_sounds(on);
+                app.global::<Prefs>().set_cue_sounds(on);
             }
         });
     }
@@ -91,19 +91,19 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_set_announce_names(move |on| {
+        app.global::<Prefs>().on_set_announce_names(move |on| {
             let mut locked = state.lock().expect("state poisoned");
             locked.settings.announce_names = on;
             locked.persist_settings();
             if let Some(app) = weak.upgrade() {
-                app.set_announce_names(on);
+                app.global::<Prefs>().set_announce_names(on);
             }
         });
     }
 
     {
         let state = Arc::clone(state);
-        app.on_set_cue_volume(move |level| {
+        app.global::<Prefs>().on_set_cue_volume(move |level| {
             state.lock().expect("state poisoned").settings.cue_volume =
                 (level.clamp(0.0, 1.0) * 100.0).round() as u32;
         });
@@ -111,7 +111,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
 
     {
         let state = Arc::clone(state);
-        app.on_save_cue_volume(move || {
+        app.global::<Prefs>().on_save_cue_volume(move || {
             state.lock().expect("state poisoned").persist_settings();
         });
     }
@@ -119,7 +119,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_preview_cues(move || {
+        app.global::<Prefs>().on_preview_cues(move || {
             let nick = weak
                 .upgrade()
                 .map(|app| app.global::<Session>().get_nick().to_string())
@@ -225,7 +225,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.on_refresh_history(move || {
+        app.global::<History>().on_refresh(move || {
             if let Some(app) = weak.upgrade() {
                 refresh_history(&app, &state);
             }
@@ -240,9 +240,9 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
             }
         };
         if clear {
-            app.on_clear_history(action);
+            app.global::<History>().on_clear(action);
         } else {
-            app.on_export_history(action);
+            app.global::<History>().on_export(action);
         }
     }
     {
@@ -377,17 +377,19 @@ pub(crate) fn transmit_mode(settings: &Settings) -> TransmitMode {
 pub(crate) fn refresh_history(app: &App, state: &Mutex<State>) {
     let handle = state.lock().expect("state poisoned").history.clone();
     let Some(handle) = handle else {
-        app.set_history_available(false);
-        app.set_history_summary("连接历史暂不可用".into());
-        app.set_history_report("无法启动历史记录线程，通话仍可继续。".into());
+        let history = app.global::<History>();
+        history.set_available(false);
+        history.set_summary("连接历史暂不可用".into());
+        history.set_report("无法启动历史记录线程，通话仍可继续。".into());
         return;
     };
     let version = handle.view_version();
     let view = history_view::project(&handle.snapshot());
-    app.set_history_available(true);
-    app.set_history_summary(view.summary.into());
-    app.set_history_report(view.report.into());
-    app.set_history_warning(view.warning.into());
+    let history = app.global::<History>();
+    history.set_available(true);
+    history.set_summary(view.summary.into());
+    history.set_report(view.report.into());
+    history.set_warning(view.warning.into());
     state.lock().expect("state poisoned").history_view_version = Some(version);
 }
 
@@ -405,8 +407,9 @@ pub(crate) fn begin_history_operation(app: &App, state: &Mutex<State>, clear: bo
     });
     if let Some(reply) = reply {
         locked.history_operation = Some(reply);
-        app.set_history_busy(true);
-        app.set_history_status(
+        let history = app.global::<History>();
+        history.set_busy(true);
+        history.set_status(
             if clear {
                 "正在清除…"
             } else {
@@ -415,7 +418,8 @@ pub(crate) fn begin_history_operation(app: &App, state: &Mutex<State>, clear: bo
             .into(),
         );
     } else {
-        app.set_history_status("操作未排入队列，请稍后再试。".into());
+        app.global::<History>()
+            .set_status("操作未排入队列，请稍后再试。".into());
     }
 }
 
@@ -446,8 +450,9 @@ pub(crate) fn poll_history(app: &App, state: &Mutex<State>) {
     };
     let completed = result.is_some();
     if let Some(result) = result {
-        app.set_history_busy(false);
-        app.set_history_status(match result {
+        let history = app.global::<History>();
+        history.set_busy(false);
+        history.set_status(match result {
             Ok(OperationResult::Cleared) => "本机连接历史已清除。".into(),
             Ok(OperationResult::Exported(path)) => format!("已导出到 {}", path.display()).into(),
             Ok(OperationResult::Failed) => "操作未完成，请检查保存位置是否可写。".into(),

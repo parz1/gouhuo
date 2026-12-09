@@ -103,3 +103,67 @@ export global HomeState {
     callback reverify-server();
     callback forget-server(int);
 }
+
+/// 偏好：进出提示、点 × 怎么办、要不要自动查更新。改了就存盘，所以每项都是
+/// 「界面显示的值」加一个「用户要改成什么」的回调，由 Rust 存好再写回来。
+export global Prefs {
+    // ---- 进出提示 ----
+    in-out property <bool> cue-sounds: true;
+    in-out property <bool> announce-names: false;
+    /// 提示音和念名字的音量，0–1。
+    in-out property <float> cue-volume: 0.6;
+    callback set-cue-sounds(bool);
+    callback set-announce-names(bool);
+    callback set-cue-volume(float);
+    /// 音量滑条拖完了，存盘。
+    callback save-cue-volume();
+    /// 照着「阿狸进来了」的样子响一遍，调音量用。
+    callback preview-cues();
+
+    /// 点 × 时怎么办：0 每次问，1 收到托盘，2 退出。
+    in-out property <int> close-action: 0;
+    callback set-close-action(int);
+
+    in-out property <bool> check-updates: true;
+    callback set-check-updates(bool);
+}
+
+/// 版本更新：查到了什么、通话页要不要提醒、更新对话框开没开。
+export global Updates {
+    in property <string> current-version;
+    /// 有新版本时是它的版本号，没有是空的。
+    in-out property <string> latest-version;
+    /// 通话页里那条「有新版本」提醒说的版本；用户点「这次不提示」就清空。
+    in-out property <string> reminder-version;
+    /// 0 未检查，1 检查中，2 已是最新，3 有更新，4 检查失败。
+    in-out property <int> status: 0;
+    /// 这次启动已经成功查过一次。
+    in property <bool> checked: false;
+    in property <string> error;
+    in property <string> notes;
+    in property <string> source;
+    in property <bool> has-download: false;
+    in-out property <bool> show-dialog: false;
+    callback check-now();
+    /// 打开发布页。
+    callback open-release-page();
+    /// 下载安装包。
+    callback download-installer();
+}
+
+/// 连接历史：断线原因和重连结果的本机记录。
+export global History {
+    in property <string> summary;
+    in property <string> report;
+    in property <string> warning;
+    in property <string> status;
+    in property <bool> busy: false;
+    in property <bool> available: false;
+    /// 清除确认框开没开。
+    in-out property <bool> show-clear: false;
+    /// 每加一，连接历史页把焦点放回「清除」按钮（确认框关掉之后）。
+    in-out property <int> focus-epoch: 0;
+    callback refresh();
+    callback export();
+    callback clear();
+}

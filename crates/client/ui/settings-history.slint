@@ -1,35 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Theme, Btn, Dialog } from "theme.slint";
+import { History } from "state.slint";
 import { ScrollView } from "std-widgets.slint";
 
 export component HistoryPanel inherits VerticalLayout {
-    in property <string> summary;
-    in property <string> report;
-    in property <string> warning;
-    in property <string> status;
-    in property <bool> busy;
-    in property <bool> available;
-    in property <int> focus-epoch;
+    // 状态在 History 里（见 state.slint）。焦点要靠 changed，所以留个本地镜像。
+    property <int> focus-epoch: History.focus-epoch;
     changed focus-epoch => { clear-button.focus(); }
-    callback refresh();
-    callback export();
-    callback clear();
     spacing: 12px;
-    Text { text: root.summary; color: Theme.text; font-size: 15px; wrap: word-wrap; }
+    Text { text: History.summary; color: Theme.text; font-size: 15px; wrap: word-wrap; }
     Text { text: "连接状态自动保存在本机，不包含聊天、音频或邀请链接。"; color: Theme.dim; font-size: Theme.caption-size; wrap: word-wrap; }
     HorizontalLayout {
         spacing: 8px;
-        Btn { label: "刷新"; width: 56px; clicked => { root.refresh(); } }
-        Btn { label: "导出脱敏记录"; enabled: root.available && !root.busy; primary: true; clicked => { root.export(); } }
+        Btn { label: "刷新"; width: 56px; clicked => { History.refresh(); } }
+        Btn { label: "导出脱敏记录"; enabled: History.available && !History.busy; primary: true; clicked => { History.export(); } }
     }
-    clear-button := Btn { label: "清除历史…"; enabled: root.available && !root.busy; clicked => { root.clear(); } }
-    if root.status != "": Text { text: root.status; color: Theme.dim; font-size: Theme.caption-size; wrap: word-wrap; }
-    if root.warning != "": Text { text: root.warning; color: Theme.warn; font-size: Theme.caption-size; wrap: word-wrap; }
+    clear-button := Btn { label: "清除历史…"; enabled: History.available && !History.busy; clicked => { History.show-clear = true; } }
+    if History.status != "": Text { text: History.status; color: Theme.dim; font-size: Theme.caption-size; wrap: word-wrap; }
+    if History.warning != "": Text { text: History.warning; color: Theme.warn; font-size: Theme.caption-size; wrap: word-wrap; }
     ScrollView {
         height: 320px;
         VerticalLayout {
             padding: 12px;
-            Text { text: root.report; color: Theme.text; font-size: Theme.caption-size; wrap: word-wrap; }
+            Text { text: History.report; color: Theme.text; font-size: Theme.caption-size; wrap: word-wrap; }
         }
     }
 }

@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Theme, Btn, Dot, Card, Dialog } from "theme.slint";
+import { Prefs, Updates } from "state.slint";
 import { ScrollView } from "std-widgets.slint";
 
 export component UpdatePanel inherits VerticalLayout {
-    in property <string> current-version;
-    in property <string> latest-version;
-    in property <int> status;
-    in property <bool> checked;
-    in property <string> error;
-    in property <bool> automatic;
-    callback check();
-    callback details();
-    callback set-automatic(bool);
+    // 状态在 Updates / Prefs 里（见 state.slint）。
     spacing: 16px;
 
     Card {
-        background: root.status == 3 ? Theme.active-surface : Theme.panel;
-        border-color: root.status == 3 ? Theme.accent-line : Theme.line;
+        background: Updates.status == 3 ? Theme.active-surface : Theme.panel;
+        border-color: Updates.status == 3 ? Theme.accent-line : Theme.line;
         inset: 20px;
         gap: 16px;
         HorizontalLayout {
@@ -32,7 +25,7 @@ export component UpdatePanel inherits VerticalLayout {
                 alignment: center;
                 spacing: 4px;
                 Text { text: "篝火"; color: Theme.text; font-size: Theme.heading-size; font-weight: 600; }
-                Text { text: "当前版本  v" + root.current-version; color: Theme.dim; font-size: Theme.caption-size; }
+                Text { text: "当前版本  v" + Updates.current-version; color: Theme.dim; font-size: Theme.caption-size; }
             }
         }
         Rectangle { height: 1px; background: Theme.line; }
@@ -40,10 +33,10 @@ export component UpdatePanel inherits VerticalLayout {
             spacing: 10px;
             Dot {
                 y: 7px;
-                tint: root.status == 2 ? Theme.speaking : root.status == 4 ? Theme.warn : root.status == 0 ? Theme.dim : Theme.accent;
+                tint: Updates.status == 2 ? Theme.speaking : Updates.status == 4 ? Theme.warn : Updates.status == 0 ? Theme.dim : Theme.accent;
             }
             Text {
-                text: root.status == 1 ? "正在检查新版本…" : root.status == 2 ? "你已在使用最新版本" : root.status == 3 ? "新版本 v" + root.latest-version + " 已发布" : root.status == 4 ? "检查未完成" : "随时检查，保持最新";
+                text: Updates.status == 1 ? "正在检查新版本…" : Updates.status == 2 ? "你已在使用最新版本" : Updates.status == 3 ? "新版本 v" + Updates.latest-version + " 已发布" : Updates.status == 4 ? "检查未完成" : "随时检查，保持最新";
                 color: Theme.text;
                 font-size: 16px;
                 font-weight: 600;
@@ -51,12 +44,12 @@ export component UpdatePanel inherits VerticalLayout {
             }
         }
         Text {
-            text: root.status == 1 ? "正在连接更新服务，请稍候。" : root.status == 2 ? "已核对最新正式发布，暂时无需更新。" : root.status == 3 ? "查看版本发布说明，获取最新安装包。" : root.status == 4 ? "没有拿到版本信息，可以稍后再试。" : "点击下方按钮获取最新正式版本信息。";
+            text: Updates.status == 1 ? "正在连接更新服务，请稍候。" : Updates.status == 2 ? "已核对最新正式发布，暂时无需更新。" : Updates.status == 3 ? "查看版本发布说明，获取最新安装包。" : Updates.status == 4 ? "没有拿到版本信息，可以稍后再试。" : "点击下方按钮获取最新正式版本信息。";
             color: Theme.dim;
             font-size: Theme.body-size;
             wrap: word-wrap;
         }
-        if root.status == 1: Rectangle {
+        if Updates.status == 1: Rectangle {
             height: 4px;
             border-radius: 2px;
             background: Theme.raised;
@@ -69,19 +62,19 @@ export component UpdatePanel inherits VerticalLayout {
                 x: mod(animation-tick(), 1.6s) / 1.6s * (parent.width - self.width);
             }
         }
-        if root.error != "": Text { text: root.error; color: Theme.warn; font-size: Theme.caption-size; wrap: word-wrap; }
+        if Updates.error != "": Text { text: Updates.error; color: Theme.warn; font-size: Theme.caption-size; wrap: word-wrap; }
         HorizontalLayout {
             spacing: 8px;
             Btn {
-                label: root.status == 1 ? "检查中…" : root.status == 4 ? "重新检查" : "检查更新";
-                enabled: root.status != 1;
-                primary: root.status != 3;
-                clicked => { root.check(); }
+                label: Updates.status == 1 ? "检查中…" : Updates.status == 4 ? "重新检查" : "检查更新";
+                enabled: Updates.status != 1;
+                primary: Updates.status != 3;
+                clicked => { Updates.check-now(); }
             }
-            if root.latest-version != "": Btn { label: "查看更新"; primary: true; clicked => { root.details(); } }
+            if Updates.latest-version != "": Btn { label: "查看更新"; primary: true; clicked => { Updates.show-dialog = true; } }
         }
         Text {
-            text: root.checked ? "本次启动已成功检查版本" : "本次启动尚未完成版本检查";
+            text: Updates.checked ? "本次启动已成功检查版本" : "本次启动尚未完成版本检查";
             color: Theme.dim;
             font-size: Theme.small-size;
             wrap: word-wrap;
@@ -95,22 +88,15 @@ export component UpdatePanel inherits VerticalLayout {
         Text { text: "自动检查"; color: Theme.text; font-size: 15px; font-weight: 600; }
         Text { text: "启动时检查应用新版本，也允许声音内核在后台检查、下载并在空闲时切换。"; color: Theme.dim; font-size: Theme.body-size; wrap: word-wrap; }
         Btn {
-            label: root.automatic ? "自动更新检查：已开启" : "自动更新检查：已关闭";
-            primary: root.automatic;
-            clicked => { root.set-automatic(!root.automatic); }
+            label: Prefs.check-updates ? "自动更新检查：已开启" : "自动更新检查：已关闭";
+            primary: Prefs.check-updates;
+            clicked => { Prefs.set-check-updates(!Prefs.check-updates); }
         }
     }
     Text { text: "优先使用官方更新源，连接失败时尝试 GitHub。检查更新不会自动下载安装包；下载后请按发布说明完成安装。"; color: Theme.dim; font-size: Theme.caption-size; wrap: word-wrap; }
 }
 
 export component UpdateDialog inherits Dialog {
-    in property <string> current-version;
-    in property <string> latest-version;
-    in property <string> notes;
-    in property <string> source;
-    in property <bool> has-download;
-    callback download();
-    callback get-installer();
     title: "发现新版本";
     closable: true;
     accent: true;
@@ -123,9 +109,9 @@ export component UpdateDialog inherits Dialog {
         HorizontalLayout {
             padding: 16px;
             spacing: 12px;
-            Text { text: "v" + root.current-version; color: Theme.dim; font-size: 16px; vertical-alignment: center; }
+            Text { text: "v" + Updates.current-version; color: Theme.dim; font-size: 16px; vertical-alignment: center; }
             Text { text: "→"; color: Theme.dim; vertical-alignment: center; }
-            Text { text: "v" + root.latest-version; color: Theme.text; font-size: 20px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: "v" + Updates.latest-version; color: Theme.text; font-size: 20px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
         }
     }
     ScrollView {
@@ -133,15 +119,15 @@ export component UpdateDialog inherits Dialog {
         VerticalLayout {
             alignment: start;
             spacing: 12px;
-            Text { text: root.source == "" ? "更新说明" : "来源：" + root.source; color: Theme.dim; font-size: Theme.caption-size; wrap: word-wrap; }
-            Text { text: root.notes == "" ? "请打开发布页查看更新说明。" : root.notes; color: Theme.text; font-size: Theme.body-size; wrap: word-wrap; }
+            Text { text: Updates.source == "" ? "更新说明" : "来源：" + Updates.source; color: Theme.dim; font-size: Theme.caption-size; wrap: word-wrap; }
+            Text { text: Updates.notes == "" ? "请打开发布页查看更新说明。" : Updates.notes; color: Theme.text; font-size: Theme.body-size; wrap: word-wrap; }
             Text { text: "下载后再安装；安装前请结束当前通话并退出篝火。"; color: Theme.dim; font-size: Theme.caption-size; wrap: word-wrap; }
         }
     }
     HorizontalLayout {
         spacing: 8px;
         Btn { label: "稍后再说"; clicked => { root.dismiss(); } }
-        Btn { label: "发布说明"; primary: !root.has-download; clicked => { root.download(); } }
-        if root.has-download: Btn { label: "下载安装包"; primary: true; clicked => { root.get-installer(); } }
+        Btn { label: "发布说明"; primary: !Updates.has-download; clicked => { Updates.open-release-page(); } }
+        if Updates.has-download: Btn { label: "下载安装包"; primary: true; clicked => { Updates.download-installer(); } }
     }
 }

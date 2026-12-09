@@ -4,11 +4,11 @@ import { Seat, SeatGeometry } from "campfire.slint";
 import { Row, ChatRow } from "call/types.slint";
 import { CallPage } from "call/page.slint";
 import { Home } from "home.slint";
-import { HomeState, Session, ServerRow } from "state.slint";
+import { HomeState, Session, Prefs, Updates, History, ServerRow } from "state.slint";
 import { SettingsPage, ScanRow } from "settings-page.slint";
 import { ClearHistoryDialog } from "settings-history.slint";
 import { UpdateDialog } from "settings-update.slint";
-export { Seat, SeatGeometry, ServerRow, Row, ChatRow, ScanRow, HomeState, Session }
+export { Seat, SeatGeometry, ServerRow, Row, ChatRow, ScanRow, HomeState, Session, Prefs, Updates, History }
 
 /// 封禁名单里的一条。
 export struct BanRow {
@@ -215,17 +215,6 @@ export component App inherits Window {
     // ---- 设置 ----
     in-out property <bool> show-settings: false;
     in-out property <int> settings-tab: 0;
-    in property <string> history-summary;
-    in property <string> history-report;
-    in property <string> history-warning;
-    in property <string> history-status;
-    in property <bool> history-busy;
-    in property <bool> history-available;
-    in-out property <bool> show-clear-history: false;
-    property <int> history-focus-epoch: 0;
-    callback refresh-history();
-    callback export-history();
-    callback clear-history();
     callback settings-category-changed(int);
     property <int> settings-return-focus: 0;
     in-out property <bool> ptt-mode: false;
@@ -266,12 +255,6 @@ export component App inherits Window {
     in property <bool> scanning: false;
     in property <[ScanRow]> scan-results;
 
-    // ---- 进出提示 ----
-    in-out property <bool> cue-sounds: true;
-    in-out property <bool> announce-names: false;
-    /// 提示音和念名字的音量，0–1。
-    in-out property <float> cue-volume: 0.6;
-
     // ---- 回调 ----
     callback retry-voice();
     callback show-diagnostics();
@@ -304,37 +287,7 @@ export component App inherits Window {
     callback pick-render(int);
     callback scan-microphones();
     callback pick-capture-id(string);
-    callback set-cue-sounds(bool);
-    callback set-announce-names(bool);
-    callback set-cue-volume(float);
-    /// 音量滑条拖完了，存盘。
-    callback save-cue-volume();
-    /// 照着「阿狸进来了」的样子响一遍，调音量用。
-    callback preview-cues();
-
-    // ---- 更新 ----
-    /// 有新版本时是它的版本号，没有是空的。
-    in-out property <string> update-version;
-    in-out property <string> update-reminder-version;
-    in property <string> current-version;
-    // 0 未检查，1 检查中，2 已是最新，3 有更新，4 检查失败。
-    in-out property <int> update-status: 0;
-    in property <bool> update-checked: false;
-    in property <string> update-error;
-    in property <string> update-notes;
-    in property <string> update-source;
-    in property <bool> update-has-download;
-    callback download-update();
-    in-out property <bool> show-update-dialog: false;
-    callback check-update-now();
-    callback open-update();
-    in-out property <bool> check-updates: true;
-    callback set-check-updates(bool);
-
     // ---- 关闭 ----
-    /// 点 × 时怎么办：0 每次问，1 收到托盘，2 退出。
-    in-out property <int> close-action: 0;
-    callback set-close-action(int);
     /// 正在问「收到托盘还是退出」。
     in-out property <bool> close-prompt: false;
     /// 问的时候说「你还在哪个频道里」。
@@ -347,10 +300,10 @@ export component App inherits Window {
     // 没连上：首页。回到上次的服务器，或者加入一个新的（见 home.slint）
     // =======================================================================
     if !root.connected && !root.show-settings: VerticalLayout {
-        if root.update-reminder-version != "": UpdateBar {
-            version: root.update-reminder-version;
-            open => { root.show-update-dialog = true; }
-            dismiss => { root.update-reminder-version = ""; }
+        if Updates.reminder-version != "": UpdateBar {
+            version: Updates.reminder-version;
+            open => { Updates.show-dialog = true; }
+            dismiss => { Updates.reminder-version = ""; }
         }
         Home {
             vertical-stretch: 1;
@@ -414,7 +367,7 @@ export component App inherits Window {
         diagnostics-open <=> root.diagnostics-open;
         draft <=> root.draft;
         chat-seen <=> root.chat-seen;
-        update-version <=> root.update-reminder-version;
+        update-version <=> Updates.reminder-version;
         campfire-resized(w, h) => { root.campfire-resized(w, h); }
         open-member(id) => { root.open-member(id); }
         join-channel(id) => { root.join-channel(id); }
@@ -435,7 +388,7 @@ export component App inherits Window {
         retry-voice => { root.retry-voice(); }
         show-diagnostics => { root.show-diagnostics(); }
         send-text => { root.send-text(); }
-        open-update => { root.show-update-dialog = true; }
+        open-update => { Updates.show-dialog = true; }
         leave => { root.leave(); }
     }
     // =======================================================================
@@ -475,56 +428,20 @@ export component App inherits Window {
         pick-render(index) => { root.pick-render(index); }
         scan-microphones => { root.scan-microphones(); }
         pick-capture-id(id) => { root.pick-capture-id(id); }
-        cue-sounds: root.cue-sounds;
-        announce-names: root.announce-names;
-        cue-volume <=> root.cue-volume;
-        set-cue-sounds(on) => { root.set-cue-sounds(on); }
-        set-announce-names(on) => { root.set-announce-names(on); }
-        set-cue-volume(volume) => { root.set-cue-volume(volume); }
-        save-cue-volume => { root.save-cue-volume(); }
-        preview-cues => { root.preview-cues(); }
-        close-action: root.close-action;
-        set-close-action(action) => { root.set-close-action(action); }
-        current-version: root.current-version;
-        update-version: root.update-version;
-        update-status: root.update-status;
-        update-checked: root.update-checked;
-        update-error: root.update-error;
-        check-updates: root.check-updates;
-        check-update-now => { root.check-update-now(); }
-        set-check-updates(on) => { root.set-check-updates(on); }
-        show-update-details => { root.show-update-dialog = true; }
-        history-summary: root.history-summary;
-        history-report: root.history-report;
-        history-warning: root.history-warning;
-        history-status: root.history-status;
-        history-busy: root.history-busy;
-        history-available: root.history-available;
-        history-focus-epoch: root.history-focus-epoch;
-        refresh-history => { root.refresh-history(); }
-        export-history => { root.export-history(); }
-        ask-clear-history => { root.show-clear-history = true; }
     }
 
 
-    if root.show-clear-history: ClearHistoryDialog {
+    if History.show-clear: ClearHistoryDialog {
         width: root.width;
         height: root.height;
-        dismiss => { root.show-clear-history = false; root.history-focus-epoch += 1; }
-        confirm => { root.show-clear-history = false; root.history-focus-epoch += 1; root.clear-history(); }
+        dismiss => { History.show-clear = false; History.focus-epoch += 1; }
+        confirm => { History.show-clear = false; History.focus-epoch += 1; History.clear(); }
     }
 
-    if root.show-update-dialog && root.update-version != "": UpdateDialog {
+    if Updates.show-dialog && Updates.latest-version != "": UpdateDialog {
         width: root.width;
         height: root.height;
-        current-version: root.current-version;
-        latest-version: root.update-version;
-        notes: root.update-notes;
-        source: root.update-source;
-        has-download: root.update-has-download;
-        download => { root.open-update(); }
-        get-installer => { root.download-update(); }
-        dismiss => { root.show-update-dialog = false; }
+        dismiss => { Updates.show-dialog = false; }
     }
 
     // =======================================================================

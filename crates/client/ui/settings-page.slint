@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Theme, Btn, Dot, LevelBar, Card, Notice } from "theme.slint";
+import { Prefs, Updates } from "state.slint";
 import { ScrollView, Slider, ComboBox } from "std-widgets.slint";
 import { SettingsSidebar } from "settings-sidebar.slint";
 import { UpdatePanel } from "settings-update.slint";
@@ -66,51 +67,12 @@ export component SettingsPage inherits HorizontalLayout {
     callback scan-microphones();
     callback pick-capture-id(string);
 
-    // ---- 通知 ----
-    in property <bool> cue-sounds;
-    in property <bool> announce-names;
-    in-out property <float> cue-volume;
-    callback set-cue-sounds(bool);
-    callback set-announce-names(bool);
-    callback set-cue-volume(float);
-    callback save-cue-volume();
-    callback preview-cues();
-
-    // ---- 常规 ----
-    in property <int> close-action;
-    callback set-close-action(int);
-
-    // ---- 版本更新 ----
-    in property <string> current-version;
-    in property <string> update-version;
-    in property <int> update-status;
-    in property <bool> update-checked;
-    in property <string> update-error;
-    in property <bool> check-updates;
-    callback check-update-now();
-    callback set-check-updates(bool);
-    /// 要看这一版的更新说明。对话框由 App 来开。
-    callback show-update-details();
-
-    // ---- 连接历史 ----
-    in property <string> history-summary;
-    in property <string> history-report;
-    in property <string> history-warning;
-    in property <string> history-status;
-    in property <bool> history-busy;
-    in property <bool> history-available;
-    in property <int> history-focus-epoch;
-    callback refresh-history();
-    callback export-history();
-    /// 要清除历史。确认框由 App 来开。
-    callback ask-clear-history();
-
     spacing: 0px;
     SettingsSidebar {
         width: root.settings-sidebar-width;
         selected: root.settings-tab;
-        version: root.current-version;
-        has-update: root.update-version != "";
+        version: Updates.current-version;
+        has-update: Updates.latest-version != "";
         select(index) => {
             if (root.settings-tab != index) {
                 settings-scroll.content-y = 0px;
@@ -391,26 +353,26 @@ export component SettingsPage inherits HorizontalLayout {
                         HorizontalLayout {
                             spacing: 6px;
                             Btn {
-                                label: root.cue-sounds ? "提示音：开" : "提示音：关";
-                                selected: root.cue-sounds;
-                                clicked => { root.set-cue-sounds(!root.cue-sounds); }
+                                label: Prefs.cue-sounds ? "提示音：开" : "提示音：关";
+                                selected: Prefs.cue-sounds;
+                                clicked => { Prefs.set-cue-sounds(!Prefs.cue-sounds); }
                             }
                             Btn {
-                                label: root.announce-names ? "念名字：开" : "念名字：关";
-                                selected: root.announce-names;
-                                clicked => { root.set-announce-names(!root.announce-names); }
+                                label: Prefs.announce-names ? "念名字：开" : "念名字：关";
+                                selected: Prefs.announce-names;
+                                clicked => { Prefs.set-announce-names(!Prefs.announce-names); }
                             }
                             Btn {
                                 label: "试听";
-                                clicked => { root.preview-cues(); }
+                                clicked => { Prefs.preview-cues(); }
                             }
                         }
                         Slider {
                             minimum: 0;
                             maximum: 1;
-                            value <=> root.cue-volume;
-                            changed(v) => { root.set-cue-volume(v); }
-                            released(v) => { root.save-cue-volume(); }
+                            value <=> Prefs.cue-volume;
+                            changed(v) => { Prefs.set-cue-volume(v); }
+                            released(v) => { Prefs.save-cue-volume(); }
                         }
                         Text {
                             text: "提示音和念名字的音量。隔壁频道有人进出不响；关了耳朵时也不响。";
@@ -435,18 +397,18 @@ export component SettingsPage inherits HorizontalLayout {
                             spacing: 6px;
                             Btn {
                                 label: "每次问";
-                                selected: root.close-action == 0;
-                                clicked => { root.set-close-action(0); }
+                                selected: Prefs.close-action == 0;
+                                clicked => { Prefs.set-close-action(0); }
                             }
                             Btn {
                                 label: "收到托盘";
-                                selected: root.close-action == 1;
-                                clicked => { root.set-close-action(1); }
+                                selected: Prefs.close-action == 1;
+                                clicked => { Prefs.set-close-action(1); }
                             }
                             Btn {
                                 label: "退出";
-                                selected: root.close-action == 2;
-                                clicked => { root.set-close-action(2); }
+                                selected: Prefs.close-action == 2;
+                                clicked => { Prefs.set-close-action(2); }
                             }
                         }
                         Text {
@@ -457,30 +419,9 @@ export component SettingsPage inherits HorizontalLayout {
                         }
 
                     }
-                    if root.settings-tab == 3: UpdatePanel {
-                        current-version: root.current-version;
-                        latest-version: root.update-version;
-                        status: root.update-status;
-                        checked: root.update-checked;
-                        error: root.update-error;
-                        automatic: root.check-updates;
-                        check => { root.check-update-now(); }
-                        details => { root.show-update-details(); }
-                        set-automatic(on) => { root.set-check-updates(on); }
-                    }
+                    if root.settings-tab == 3: UpdatePanel { }
 
-                    if root.settings-tab == 4: HistoryPanel {
-                        focus-epoch: root.history-focus-epoch;
-                        summary: root.history-summary;
-                        report: root.history-report;
-                        warning: root.history-warning;
-                        status: root.history-status;
-                        busy: root.history-busy;
-                        available: root.history-available;
-                        refresh => { root.refresh-history(); }
-                        export => { root.export-history(); }
-                        clear => { root.ask-clear-history(); }
-                    }
+                    if root.settings-tab == 4: HistoryPanel { }
 
                     // 选了按住说话却没绑键 = 一个字都发不出去。必须说出来。
                     if root.settings-tab == 0 && root.ptt-mode && root.ptt-label == "": Notice { text: "还没绑键，现在谁都听不见你说话。"; }
