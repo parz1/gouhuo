@@ -6,39 +6,43 @@ use client_runtime::call::{AudioViewModel, CallViewModel, RowView};
 use client_runtime::self_state::ConnectionState;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::{App, BanRow, ChatRow, HomeState, Row, Seat};
+use crate::{App, Audio, BanRow, ChatRow, HomeState, Row, Seat, Session};
 
 pub struct SlintAdapter;
 
 impl SlintAdapter {
     pub fn apply_audio(app: &App, view: &AudioViewModel) {
         let state = &view.self_state;
-        app.set_connected(matches!(
+        app.global::<Session>().set_connected(matches!(
             view.connection,
             ConnectionState::Connected | ConnectionState::Reconnecting
         ));
         app.global::<HomeState>()
             .set_connecting(view.connection == ConnectionState::Connecting);
-        app.set_reconnecting(view.reconnecting.clone().into());
-        app.set_self_muted(view.self_muted);
-        app.set_self_deafened(state.deafened);
+        app.global::<Session>()
+            .set_reconnecting(view.reconnecting.clone().into());
+        let audio = app.global::<Audio>();
+        audio.set_self_muted(view.self_muted);
+        audio.set_self_deafened(state.deafened);
         app.set_self_status(state.status_label().into());
-        app.set_input_available(state.input_available);
-        app.set_render_available(view.render_available);
-        app.set_input_level(state.input_level);
-        app.set_monitoring(state.monitoring);
-        app.set_transmitting(state.transmitting);
-        app.set_ptt_mode(state.ptt_mode);
-        app.set_voice_error(view.voice_error.clone().into());
-        app.set_processor_warning(view.processor_warning.clone().into());
+        let audio = audio;
+        audio.set_input_available(state.input_available);
+        audio.set_render_available(view.render_available);
+        audio.set_input_level(state.input_level);
+        audio.set_monitoring(state.monitoring);
+        audio.set_transmitting(state.transmitting);
+        audio.set_ptt_mode(state.ptt_mode);
+        audio.set_voice_error(view.voice_error.clone().into());
+        audio.set_processor_warning(view.processor_warning.clone().into());
         app.set_quality_warning(view.quality_warning.clone().into());
         app.set_voice_notice(view.voice_notice.clone().into());
         app.set_recovery_message(view.recovery_message.clone().into());
         app.set_udp_ok(view.udp_ok);
         app.set_tcp_voice(view.tcp_active);
         app.set_udp_failed(view.udp_failed);
-        app.set_capture_in_use(view.capture.name.clone().into());
-        app.set_capture_is_virtual(view.capture.is_virtual);
+        let audio = audio;
+        audio.set_capture_in_use(view.capture.name.clone().into());
+        audio.set_capture_is_virtual(view.capture.is_virtual);
     }
 
     pub fn apply_call(app: &App, view: &CallViewModel) {

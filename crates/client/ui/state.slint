@@ -22,6 +22,13 @@ export struct ServerRow {
 export global Session {
     in-out property <string> nick;
     in property <string> my-fingerprint;
+    in-out property <bool> connected: false;
+    /// 连接断了、正在自己重连时的说明。空表示没在重连。
+    ///
+    /// 重连期间**留在频道界面上**，不退回登录页：名单保持断之前的样子，
+    /// 顶上一条说明加一个取消按钮。退回登录页的话，网络抖一下用户就以为
+    /// 自己被踢了，而且会下意识去点「加入」—— 那恰恰是不用做的事。
+    in property <string> reconnecting;
 }
 
 /// 首页：回到上次的服务器，或者加入一个新的。
@@ -166,4 +173,73 @@ export global History {
     callback refresh();
     callback export();
     callback clear();
+}
+
+/// 一次麦克风检测的结果。
+export struct ScanRow {
+    name: string,
+    verdict: string,
+    /// 真的收到人声了。
+    ok: bool,
+    /// WASAPI 的设备 id。
+    ///
+    /// **带 id 而不是下拉框里的序号**：序号要靠两次列举的顺序一致才对得上，
+    /// 对不上就会悄悄选中别的设备 —— 用户点了 A 结果用上了 B，
+    /// 而界面上什么都不会说。
+    id: string,
+}
+
+/// 麦克风、扬声器和说话方式。通话页的底栏和设置页的「音频与说话」看的是同一份，
+/// 所以放在一个 global 里，而不是从 App 分别发给两边。
+export global Audio {
+    in-out property <bool> self-muted: false;
+    in-out property <bool> self-deafened: false;
+    callback toggle-mute();
+    callback toggle-deafen();
+
+    // ---- 说话方式 ----
+    /// 按住说话（true）还是语音激活。
+    in-out property <bool> ptt-mode: false;
+    /// 按住说话绑的键，给人看的名字。空表示还没绑。
+    in property <string> ptt-label;
+    /// 正在等用户按一个键。
+    in property <bool> rebinding: false;
+    callback set-ptt-mode(bool);
+    callback rebind-ptt();
+    callback cancel-rebind();
+    /// 语音激活的阈值，跟 input-level 同一把尺子。
+    in-out property <float> vad-level;
+    callback set-vad(float);
+
+    // ---- 麦克风 ----
+    /// 麦克风电平，已经从分贝映射成 0–1。
+    in property <float> input-level;
+    in property <bool> input-available: false;
+    in property <bool> render-available: false;
+    /// 现在在不在往外发。
+    in property <bool> transmitting: false;
+    /// 试听自己的麦。
+    in property <bool> monitoring: false;
+    callback toggle-monitor();
+    /// 设备下拉框的内容，第 0 项永远是「系统默认」。
+    in property <[string]> capture-devices;
+    in property <[string]> render-devices;
+    in-out property <int> capture-index: 0;
+    in-out property <int> render-index: 0;
+    /// 实际打开的那个采集设备叫什么。可能跟选的不一样（选的那个没了）。
+    in property <string> capture-in-use;
+    /// 实际用的是不是虚拟声卡。是的话要提醒 —— 没在路由的虚拟麦是纯静音的。
+    in property <bool> capture-is-virtual: false;
+    callback pick-capture(int);
+    callback pick-render(int);
+    callback pick-capture-id(string);
+    /// 正在挨个试麦克风。
+    in property <bool> scanning: false;
+    in property <[ScanRow]> scan-results;
+    callback scan-microphones();
+
+    /// 语音那边出的错（设备打不开、采样率不对）。要能直接显示给用户。
+    in property <string> voice-error;
+    in property <string> processor-warning;
+    callback retry-voice();
 }

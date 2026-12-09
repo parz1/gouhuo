@@ -818,8 +818,7 @@ pub(crate) fn refresh_home(app: &App, state: &Arc<Mutex<State>>) {
             used: ago(now, *last_used).into(),
         })
         .collect();
-    app.global::<HomeState>()
-        .set_other_servers(ModelRc::new(VecModel::from(others)));
+    home.set_other_servers(ModelRc::new(VecModel::from(others)));
 
     // 换了服务器就换一堆柴。
     let frame = HOME_FIRE.with(|stage| {
@@ -827,6 +826,6 @@ pub(crate) fn refresh_home(app: &App, state: &Arc<Mutex<State>>) {
         stage.set_channel(seed).then(|| stage.still())
     });
     if let Some(frame) = frame {
-        app.global::<HomeState>().set_home_fire(frame);
+        home.set_home_fire(frame);
     }
 }

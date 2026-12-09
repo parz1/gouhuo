@@ -4,11 +4,11 @@ import { Seat, SeatGeometry } from "campfire.slint";
 import { Row, ChatRow } from "call/types.slint";
 import { CallPage } from "call/page.slint";
 import { Home } from "home.slint";
-import { HomeState, Session, Prefs, Updates, History, ServerRow } from "state.slint";
-import { SettingsPage, ScanRow } from "settings-page.slint";
+import { HomeState, Session, Prefs, Updates, History, Audio, ServerRow, ScanRow } from "state.slint";
+import { SettingsPage } from "settings-page.slint";
 import { ClearHistoryDialog } from "settings-history.slint";
 import { UpdateDialog } from "settings-update.slint";
-export { Seat, SeatGeometry, ServerRow, Row, ChatRow, ScanRow, HomeState, Session, Prefs, Updates, History }
+export { Seat, SeatGeometry, ServerRow, Row, ChatRow, ScanRow, HomeState, Session, Prefs, Updates, History, Audio }
 
 /// 封禁名单里的一条。
 export struct BanRow {
@@ -55,17 +55,17 @@ export component Tray inherits SystemTrayIcon {
         MenuSeparator {}
         MenuItem {
             title: root.muted ? "开麦" : "闭麦";
-            enabled: root.connected;
+            enabled: Session.connected;
             activated => { root.toggle-mute(); }
         }
         MenuItem {
             title: root.deafened ? "打开耳朵" : "关耳朵";
-            enabled: root.connected;
+            enabled: Session.connected;
             activated => { root.toggle-deafen(); }
         }
         MenuItem {
             title: "离开频道";
-            enabled: root.connected;
+            enabled: Session.connected;
             activated => { root.leave(); }
         }
         MenuSeparator {}
@@ -132,10 +132,9 @@ export component App inherits Window {
     in property <string> preview-case;
     in property <bool> preview-enabled: false;
     callback preview-key(int);
-    in-out property <bool> connected: false;
 
     /// 首页现在是不是摆在眼前。跟 campfire-shown 一样，Rust 看它决定火要不要动。
-    out property <bool> home-shown: !root.connected && !root.show-settings;
+    out property <bool> home-shown: !Session.connected && !root.show-settings;
 
     in property <string> server-name: "篝火";
     in property <[Row]> rows;
@@ -158,7 +157,7 @@ export component App inherits Window {
     callback campfire-resized(length, length);
     /// 篝火现在是不是摆在眼前（不是在看文字聊天、设置、窄窗口下的频道树）。
     /// Rust 那边看它决定火要不要动 —— 看不见的火一帧都不画。
-    out property <bool> campfire-shown: root.connected && !root.show-settings && !root.chat-open
+    out property <bool> campfire-shown: Session.connected && !root.show-settings && !root.chat-open
         && !root.diagnostics-open && !(root.narrow && root.tree-open);
     /// 右边显示文字聊天还是篝火。纯界面状态。
     in-out property <bool> chat-open: false;
@@ -186,8 +185,6 @@ export component App inherits Window {
         }
     }
     in-out property <string> draft;
-    in-out property <bool> self-muted: false;
-    in-out property <bool> self-deafened: false;
     // UDP 通不通。不通的时候要让用户看见，而不是让他纳闷为什么没声音。
     in property <bool> tcp-voice;
     in-out property <bool> diagnostic-recording: true;
@@ -198,15 +195,6 @@ export component App inherits Window {
     in property <bool> udp-failed: false;
     in property <string> diagnostics;
     in-out property <bool> diagnostics-open: false;
-    // 语音那边出的错（设备打不开、采样率不对）。要能直接显示给用户。
-    in property <string> voice-error;
-    // 连接断了、正在自己重连时的说明。空表示没在重连。
-    //
-    // 重连期间**留在频道界面上**，不退回登录页：名单保持断之前的样子，
-    // 顶上一条说明加一个取消按钮。退回登录页的话，网络抖一下用户就以为
-    // 自己被踢了，而且会下意识去点「加入」—— 那恰恰是不用做的事。
-    in property <string> reconnecting;
-    in property <string> processor-warning;
     in property <string> quality-warning;
     in property <string> voice-notice;
     /// Rust view-model projection; CallPage only renders this summary.
@@ -217,46 +205,18 @@ export component App inherits Window {
     in-out property <int> settings-tab: 0;
     callback settings-category-changed(int);
     property <int> settings-return-focus: 0;
-    in-out property <bool> ptt-mode: false;
-    /// 按住说话绑的键，给人看的名字。空表示还没绑。
-    in property <string> ptt-label;
-    /// 正在等用户按一个键。
-    in property <bool> rebinding: false;
 
-    // ---- 麦克风 ----
-    /// 麦克风电平，已经从分贝映射成 0–1。
-    in property <float> input-level;
-    in property <bool> input-available: false;
-    in property <bool> render-available: false;
     in property <string> self-status;
     /// 自己的网络状况，底栏身份块上那几个字。
     in property <string> self-net-summary;
     in property <int> self-net-level;
-    /// 语音激活的阈值，同一把尺子。
-    in-out property <float> vad-level;
-    /// 现在在不在往外发。
-    in property <bool> transmitting: false;
-    in property <bool> monitoring: false;
-    /// 设备下拉框的内容，第 0 项永远是「系统默认」。
-    in property <[string]> capture-devices;
-    in property <[string]> render-devices;
-    in-out property <int> capture-index: 0;
-    in-out property <int> render-index: 0;
-    /// 实际打开的那个采集设备叫什么。可能跟选的不一样（选的那个没了）。
-    in property <string> capture-in-use;
-    /// 实际用的是不是虚拟声卡。是的话要提醒 —— 没在路由的虚拟麦是纯静音的。
-    in property <bool> capture-is-virtual: false;
     /// 我能不能建频道（访客不能）。决定显不显示列表底部那一行。
     in property <bool> can-create-channel: false;
     /// 我是不是管理员。决定显不显示封禁名单。
     in property <bool> is-admin: false;
     in property <[BanRow]> bans;
-    /// 正在挨个试麦克风。
-    in property <bool> scanning: false;
-    in property <[ScanRow]> scan-results;
 
     // ---- 回调 ----
-    callback retry-voice();
     callback show-diagnostics();
     callback leave();
     callback join-channel(int);
@@ -275,18 +235,7 @@ export component App inherits Window {
     /// 参数是公钥的 base32，见 BanRow.key。
     callback unban(string);
     callback send-text();
-    callback toggle-mute();
-    callback toggle-deafen();
     callback toggle-settings();
-    callback set-ptt-mode(bool);
-    callback rebind-ptt();
-    callback cancel-rebind();
-    callback toggle-monitor();
-    callback set-vad(float);
-    callback pick-capture(int);
-    callback pick-render(int);
-    callback scan-microphones();
-    callback pick-capture-id(string);
     // ---- 关闭 ----
     /// 正在问「收到托盘还是退出」。
     in-out property <bool> close-prompt: false;
@@ -299,7 +248,7 @@ export component App inherits Window {
     // =======================================================================
     // 没连上：首页。回到上次的服务器，或者加入一个新的（见 home.slint）
     // =======================================================================
-    if !root.connected && !root.show-settings: VerticalLayout {
+    if !Session.connected && !root.show-settings: VerticalLayout {
         if Updates.reminder-version != "": UpdateBar {
             version: Updates.reminder-version;
             open => { Updates.show-dialog = true; }
@@ -316,7 +265,7 @@ export component App inherits Window {
     // =======================================================================
     // 连上了：左边频道树，右边文字
     // =======================================================================
-    if root.connected && !root.show-settings: CallPage {
+    if Session.connected && !root.show-settings: CallPage {
         preview-enabled: root.preview-enabled;
         settings-focus: root.settings-return-focus;
         preview-key(key) => { root.preview-key(key); }
@@ -332,16 +281,6 @@ export component App inherits Window {
         scene-geometry: root.scene-geometry;
         waiting-talking: root.waiting-talking;
         can-create-channel: root.can-create-channel;
-        self-muted: root.self-muted;
-        self-deafened: root.self-deafened;
-        ptt-mode: root.ptt-mode;
-        ptt-label: root.ptt-label;
-        rebinding: root.rebinding;
-        input-level: root.input-level;
-        vad-level: root.vad-level;
-        input-available: root.input-available;
-        render-available: root.render-available;
-        transmitting: root.transmitting;
         self-status: root.self-status;
         self-net-summary: root.self-net-summary;
         self-net-level: root.self-net-level;
@@ -353,9 +292,6 @@ export component App inherits Window {
         export-diagnostics => { root.export-diagnostics(); }
         udp-ok: root.udp-ok;
         udp-failed: root.udp-failed;
-        reconnecting: root.reconnecting;
-        voice-error: root.voice-error;
-        processor-warning: root.processor-warning;
         quality-warning: root.quality-warning;
         voice-notice: root.voice-notice;
         diagnostics: root.diagnostics;
@@ -376,16 +312,10 @@ export component App inherits Window {
         rename-channel(id, name) => { root.rename-channel(id, name); }
         set-user-volume(id, value) => { root.set-user-volume(id, value); }
         set-role(id, role) => { root.set-role(id, role); }
-        set-ptt-mode(ptt) => { root.set-ptt-mode(ptt); }
         save-user-volumes => { root.save-user-volumes(); }
         kick-user(id) => { root.kick-user(id); }
         ban-user(id) => { root.ban-user(id); }
-        toggle-mute => { root.toggle-mute(); }
-        toggle-deafen => { root.toggle-deafen(); }
         toggle-settings => { root.toggle-settings(); }
-        rebind-ptt => { root.rebind-ptt(); }
-        cancel-rebind => { root.cancel-rebind(); }
-        retry-voice => { root.retry-voice(); }
         show-diagnostics => { root.show-diagnostics(); }
         send-text => { root.send-text(); }
         open-update => { Updates.show-dialog = true; }
@@ -395,39 +325,9 @@ export component App inherits Window {
     // 设置。连不连服务器都能开（见 settings-page.slint）
     // =======================================================================
     if root.show-settings: SettingsPage {
-        connected: root.connected;
         settings-tab <=> root.settings-tab;
-        back => { root.toggle-settings(); if (root.connected) { root.settings-return-focus += 1; } }
+        back => { root.toggle-settings(); if (Session.connected) { root.settings-return-focus += 1; } }
         settings-category-changed(index) => { root.settings-category-changed(index); }
-        processor-warning: root.processor-warning;
-        voice-error: root.voice-error;
-        reconnecting: root.reconnecting;
-        self-muted: root.self-muted;
-        self-deafened: root.self-deafened;
-        ptt-mode: root.ptt-mode;
-        ptt-label: root.ptt-label;
-        rebinding: root.rebinding;
-        input-level: root.input-level;
-        vad-level <=> root.vad-level;
-        transmitting: root.transmitting;
-        monitoring: root.monitoring;
-        capture-devices: root.capture-devices;
-        render-devices: root.render-devices;
-        capture-index <=> root.capture-index;
-        render-index <=> root.render-index;
-        capture-in-use: root.capture-in-use;
-        capture-is-virtual: root.capture-is-virtual;
-        scanning: root.scanning;
-        scan-results: root.scan-results;
-        set-ptt-mode(ptt) => { root.set-ptt-mode(ptt); }
-        rebind-ptt => { root.rebind-ptt(); }
-        cancel-rebind => { root.cancel-rebind(); }
-        toggle-monitor => { root.toggle-monitor(); }
-        set-vad(level) => { root.set-vad(level); }
-        pick-capture(index) => { root.pick-capture(index); }
-        pick-render(index) => { root.pick-render(index); }
-        scan-microphones => { root.scan-microphones(); }
-        pick-capture-id(id) => { root.pick-capture-id(id); }
     }
 
 

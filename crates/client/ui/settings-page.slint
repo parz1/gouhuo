@@ -1,24 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Theme, Btn, Dot, LevelBar, Card, Notice } from "theme.slint";
-import { Prefs, Updates } from "state.slint";
+import { Prefs, Updates, Audio, Session } from "state.slint";
 import { ScrollView, Slider, ComboBox } from "std-widgets.slint";
 import { SettingsSidebar } from "settings-sidebar.slint";
 import { UpdatePanel } from "settings-update.slint";
 import { HistoryPanel } from "settings-history.slint";
-
-/// 一次麦克风检测的结果。
-export struct ScanRow {
-    name: string,
-    verdict: string,
-    /// 真的收到人声了。
-    ok: bool,
-    /// WASAPI 的设备 id。
-    ///
-    /// **带 id 而不是下拉框里的序号**：序号要靠两次列举的顺序一致才对得上，
-    /// 对不上就会悄悄选中别的设备 —— 用户点了 A 结果用上了 B，
-    /// 而界面上什么都不会说。
-    id: string,
-}
 
 // 设置页：左边分类导航，右边当前分类的内容。
 //
@@ -29,43 +15,11 @@ export struct ScanRow {
 // 盖在整个窗口上的两个对话框（清除历史、更新详情）留在 app.slint，
 // 这里只发回调请 App 打开。
 export component SettingsPage inherits HorizontalLayout {
-    in property <bool> connected;
     in-out property <int> settings-tab;
     /// 点了左上角的返回。
     callback back();
     callback settings-category-changed(int);
     property <length> settings-sidebar-width: root.width < 600px ? 112px : 196px;
-
-    // ---- 音频与说话 ----
-    in property <string> processor-warning;
-    in property <string> voice-error;
-    in property <string> reconnecting;
-    in property <bool> self-muted;
-    in property <bool> self-deafened;
-    in property <bool> ptt-mode;
-    in property <string> ptt-label;
-    in property <bool> rebinding;
-    in property <float> input-level;
-    in-out property <float> vad-level;
-    in property <bool> transmitting;
-    in property <bool> monitoring;
-    in property <[string]> capture-devices;
-    in property <[string]> render-devices;
-    in-out property <int> capture-index;
-    in-out property <int> render-index;
-    in property <string> capture-in-use;
-    in property <bool> capture-is-virtual;
-    in property <bool> scanning;
-    in property <[ScanRow]> scan-results;
-    callback set-ptt-mode(bool);
-    callback rebind-ptt();
-    callback cancel-rebind();
-    callback toggle-monitor();
-    callback set-vad(float);
-    callback pick-capture(int);
-    callback pick-render(int);
-    callback scan-microphones();
-    callback pick-capture-id(string);
 
     spacing: 0px;
     SettingsSidebar {
@@ -110,8 +64,8 @@ export component SettingsPage inherits HorizontalLayout {
                             wrap: word-wrap;
                         }
                     }
-                    if root.settings-tab == 0 && root.processor-warning != "": Text {
-                        text: root.processor-warning; wrap: word-wrap;
+                    if root.settings-tab == 0 && Audio.processor-warning != "": Text {
+                        text: Audio.processor-warning; wrap: word-wrap;
                         color: Theme.warn; font-size: Theme.caption-size;
                     }
                     if root.settings-tab == 0: Card {
@@ -129,13 +83,13 @@ export component SettingsPage inherits HorizontalLayout {
                             spacing: 6px;
                             Btn {
                                 label: "语音激活";
-                                selected: !root.ptt-mode;
-                                clicked => { root.set-ptt-mode(false); }
+                                selected: !Audio.ptt-mode;
+                                clicked => { Audio.set-ptt-mode(false); }
                             }
                             Btn {
                                 label: "按住说话";
-                                selected: root.ptt-mode;
-                                clicked => { root.set-ptt-mode(true); }
+                                selected: Audio.ptt-mode;
+                                clicked => { Audio.set-ptt-mode(true); }
                             }
                         }
 
@@ -146,13 +100,13 @@ export component SettingsPage inherits HorizontalLayout {
                             font-size: Theme.body-size;
                         }
                         Btn {
-                            label: root.rebinding
+                            label: Audio.rebinding
                             ? "按一个键…（点这里取消）"
-                            : (root.ptt-label == "" ? "还没设置，点这里设" : root.ptt-label);
-                            selected: root.rebinding;
+                            : (Audio.ptt-label == "" ? "还没设置，点这里设" : Audio.ptt-label);
+                            selected: Audio.rebinding;
                             clicked => {
-                                if (root.rebinding) { root.cancel-rebind(); }
-                                else { root.rebind-ptt(); }
+                                if (Audio.rebinding) { Audio.cancel-rebind(); }
+                                else { Audio.rebind-ptt(); }
                             }
                         }
                         Text {
@@ -169,7 +123,7 @@ export component SettingsPage inherits HorizontalLayout {
                         //
                         // 第一版只在「已连接」那个界面里渲染它，于是设置页上设备打不开时
                         // 用户只看到一个闪一下就灭的麦克风灯，而原因明明已经拿到了。
-                        if root.voice-error != "": Notice { danger: true; text: root.voice-error; }
+                        if Audio.voice-error != "": Notice { danger: true; text: Audio.voice-error; }
 
                         Text {
                             text: "麦克风";
@@ -178,25 +132,25 @@ export component SettingsPage inherits HorizontalLayout {
                             font-size: Theme.body-size;
                         }
                         ComboBox {
-                            model: root.capture-devices;
-                            current-index <=> root.capture-index;
-                            selected(v) => { root.pick-capture(root.capture-index); }
+                            model: Audio.capture-devices;
+                            current-index <=> Audio.capture-index;
+                            selected(v) => { Audio.pick-capture(Audio.capture-index); }
                         }
                         // **始终显示现在真正打开的是哪个设备。**
                         //
                         // 「系统默认」到底是哪一个，用户是不知道的；而麦克风灯亮不亮、
                         // 是哪个设备的灯在亮，是他唯一的旁证。这一行把那个旁证坐实。
                         Text {
-                            text: root.capture-in-use == ""
+                            text: Audio.capture-in-use == ""
                             ? "正在打开设备…"
-                            : "正在用：" + root.capture-in-use;
+                            : "正在用：" + Audio.capture-in-use;
                             color: Theme.faint;
                             font-size: Theme.caption-size;
                             wrap: word-wrap;
                         }
                         // 玩家机器上默认麦克风经常是 Sonar / Synapse 这类虚拟设备，
                         // 而它们没在路由的时候是纯静音的。必须说出来。
-                        if root.capture-is-virtual: Text {
+                        if Audio.capture-is-virtual: Text {
                             text: "这是个虚拟声卡。这类设备没在路由的时候是纯静音的，"
                             + "条子不动就换一个带「麦克风」字样的真设备试试。";
                             color: Theme.warn;
@@ -204,23 +158,23 @@ export component SettingsPage inherits HorizontalLayout {
                             wrap: word-wrap;
                         }
                         LevelBar {
-                            level: root.input-level;
-                            threshold: root.vad-level;
-                            active: root.transmitting;
-                            show-threshold: !root.ptt-mode;
+                            level: Audio.input-level;
+                            threshold: Audio.vad-level;
+                            active: Audio.transmitting;
+                            show-threshold: !Audio.ptt-mode;
                         }
                         Text {
-                            text: !root.connected
-                            ? (root.input-level < 0.02 ? "没收到声音。说句话看看条子动不动。" : "输入正常，未连接频道不会发送。")
-                            : root.self-deafened ? "已关闭声音，麦克风也已关闭。"
-                            : root.self-muted ? "已闭麦；输入电平仍可检测，声音不会发送。"
-                            : root.reconnecting != "" ? "正在重连，暂不发送。"
-                            : root.transmitting ? "正在发送。"
-                            : root.input-level < 0.02 ? "没收到声音。说句话看看条子动不动。"
-                            : root.ptt-mode ? (root.ptt-label == "" ? "请先绑定说话键。" : "按住说话键时才会发出去。")
-                            : root.input-level < root.vad-level ? "有输入，尚未达到语音激活阈值。"
+                            text: !Session.connected
+                            ? (Audio.input-level < 0.02 ? "没收到声音。说句话看看条子动不动。" : "输入正常，未连接频道不会发送。")
+                            : Audio.self-deafened ? "已关闭声音，麦克风也已关闭。"
+                            : Audio.self-muted ? "已闭麦；输入电平仍可检测，声音不会发送。"
+                            : Session.reconnecting != "" ? "正在重连，暂不发送。"
+                            : Audio.transmitting ? "正在发送。"
+                            : Audio.input-level < 0.02 ? "没收到声音。说句话看看条子动不动。"
+                            : Audio.ptt-mode ? (Audio.ptt-label == "" ? "请先绑定说话键。" : "按住说话键时才会发出去。")
+                            : Audio.input-level < Audio.vad-level ? "有输入，尚未达到语音激活阈值。"
                             : "已达到语音激活阈值，等待发送状态。";
-                            color: root.connected && !root.self-muted && !root.self-deafened && !root.transmitting && !root.ptt-mode && root.input-level >= 0.02 && root.input-level < root.vad-level ? Theme.warn : Theme.faint;
+                            color: Session.connected && !Audio.self-muted && !Audio.self-deafened && !Audio.transmitting && !Audio.ptt-mode && Audio.input-level >= 0.02 && Audio.input-level < Audio.vad-level ? Theme.warn : Theme.faint;
                             font-size: Theme.caption-size;
                             wrap: word-wrap;
                         }
@@ -228,17 +182,17 @@ export component SettingsPage inherits HorizontalLayout {
                         // 一键把每个麦克风都试一遍。用户对着一个下拉框是猜不出来哪个能用的，
                         // 而程序挨个试只要几秒。
                         Btn {
-                            label: root.scanning
+                            label: Audio.scanning
                             ? "正在检测…请持续说话"
                             : "检测所有麦克风";
-                            selected: root.scanning;
-                            enabled: !root.connected && !root.scanning;
-                            clicked => { root.scan-microphones(); }
+                            selected: Audio.scanning;
+                            enabled: !Session.connected && !Audio.scanning;
+                            clicked => { Audio.scan-microphones(); }
                         }
 
-                        if root.scan-results.length > 0: VerticalLayout {
+                        if Audio.scan-results.length > 0: VerticalLayout {
                             spacing: 4px;
-                            for row[i] in root.scan-results: Rectangle {
+                            for row[i] in Audio.scan-results: Rectangle {
                                 height: 42px;
                                 border-radius: Theme.radius;
                                 background: scantouch.has-hover ? Theme.hover : Theme.raised;
@@ -271,7 +225,7 @@ export component SettingsPage inherits HorizontalLayout {
                                 }
                                 scantouch := TouchArea {
                                     mouse-cursor: pointer;
-                                    clicked => { root.pick-capture-id(row.id); }
+                                    clicked => { Audio.pick-capture-id(row.id); }
                                 }
                             }
                             Text {
@@ -285,7 +239,7 @@ export component SettingsPage inherits HorizontalLayout {
                         // 条子一直不动的三个常见原因，按从常见到不常见排。
                         // 第三条最坑：Windows 的隐私设置挡掉麦克风时，
                         // 应用拿到的是**静音**而不是报错，看起来跟设备坏了一模一样。
-                        if root.input-level < 0.02: Text {
+                        if Audio.input-level < 0.02: Text {
                             text: "一直不动的话：换上面那个下拉框里别的设备试试；"
                             + "检查 Windows 音量合成器里这个麦克风有没有被静音；"
                             + "再看看「设置 → 隐私和安全性 → 麦克风」里有没有允许桌面应用访问 —— "
@@ -295,7 +249,7 @@ export component SettingsPage inherits HorizontalLayout {
                             wrap: word-wrap;
                         }
 
-                        if !root.ptt-mode: VerticalLayout {
+                        if !Audio.ptt-mode: VerticalLayout {
                             spacing: 4px;
                             Text {
                                 text: "语音激活的灵敏度";
@@ -305,8 +259,8 @@ export component SettingsPage inherits HorizontalLayout {
                             Slider {
                                 minimum: 0;
                                 maximum: 1;
-                                value <=> root.vad-level;
-                                changed(v) => { root.set-vad(v); }
+                                value <=> Audio.vad-level;
+                                changed(v) => { Audio.set-vad(v); }
                             }
                             Text {
                                 text: "往左更灵敏（轻声也发），往右更迟钝（键盘声不会发出去）。";
@@ -323,17 +277,17 @@ export component SettingsPage inherits HorizontalLayout {
                             font-size: Theme.body-size;
                         }
                         ComboBox {
-                            model: root.render-devices;
-                            current-index <=> root.render-index;
-                            selected(v) => { root.pick-render(root.render-index); }
+                            model: Audio.render-devices;
+                            current-index <=> Audio.render-index;
+                            selected(v) => { Audio.pick-render(Audio.render-index); }
                         }
 
                         Btn {
-                            label: root.monitoring ? "停止试听" : "试听自己的麦";
-                            selected: root.monitoring;
-                            clicked => { root.toggle-monitor(); }
+                            label: Audio.monitoring ? "停止试听" : "试听自己的麦";
+                            selected: Audio.monitoring;
+                            clicked => { Audio.toggle-monitor(); }
                         }
-                        if root.monitoring: Notice {
+                        if Audio.monitoring: Notice {
                             text: "用扬声器试听会啸叫，戴耳机。听到的是直接回放，"
                             + "别人听到的还会多过一道压缩。";
                         }
@@ -424,7 +378,7 @@ export component SettingsPage inherits HorizontalLayout {
                     if root.settings-tab == 4: HistoryPanel { }
 
                     // 选了按住说话却没绑键 = 一个字都发不出去。必须说出来。
-                    if root.settings-tab == 0 && root.ptt-mode && root.ptt-label == "": Notice { text: "还没绑键，现在谁都听不见你说话。"; }
+                    if root.settings-tab == 0 && Audio.ptt-mode && Audio.ptt-label == "": Notice { text: "还没绑键，现在谁都听不见你说话。"; }
                 }
             }
         }

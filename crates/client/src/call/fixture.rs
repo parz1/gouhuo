@@ -7,7 +7,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::{campfire, App, ChatRow, Row, Seat, SeatGeometry, Session};
+use crate::{campfire, App, Audio, ChatRow, Row, Seat, SeatGeometry, Session};
 
 pub const CASES: &[&str] = &[
     "vad-waiting",
@@ -57,13 +57,14 @@ impl Fixture {
         let session = app.global::<Session>();
         session.set_nick("小鱼".into());
         session.set_my_fingerprint("离线预览身份 · 不使用真实账号".into());
-        app.set_vad_level(0.56);
+        app.global::<Audio>().set_vad_level(0.56);
         app.set_preview_enabled(true);
         app.set_can_create_channel(true);
-        app.set_capture_devices(ModelRc::from(Rc::new(VecModel::from(vec![
+        let audio = app.global::<Audio>();
+        audio.set_capture_devices(ModelRc::from(Rc::new(VecModel::from(vec![
             "系统默认（预览）".into(),
         ]))));
-        app.set_render_devices(ModelRc::from(Rc::new(VecModel::from(vec![
+        audio.set_render_devices(ModelRc::from(Rc::new(VecModel::from(vec![
             "系统默认（预览）".into(),
         ]))));
         app.set_diagnostics("离线布局预览\n会话：模拟 · 不联网\n麦克风：模拟输入\n扬声器：模拟输出\n语音通路：模拟\n\nF1：760×520\nF2：400×360\nF3：切换状态\nF4：打开成员菜单\nTab / Shift+Tab / Esc / Space：实际 Slint 键盘路径".into());
@@ -112,22 +113,24 @@ impl Fixture {
             }
         });
         let weak = app.as_weak();
-        app.on_toggle_mute(move || {
+        app.global::<Audio>().on_toggle_mute(move || {
             if let Some(app) = weak.upgrade() {
-                if !app.get_self_deafened() {
-                    app.set_self_muted(!app.get_self_muted());
-                    app.set_transmitting(false);
+                let audio = app.global::<Audio>();
+                if !audio.get_self_deafened() {
+                    audio.set_self_muted(!audio.get_self_muted());
+                    audio.set_transmitting(false);
                     Self::refresh_presentation(&app);
                 }
             }
         });
         let weak = app.as_weak();
-        app.on_toggle_deafen(move || {
+        app.global::<Audio>().on_toggle_deafen(move || {
             if let Some(app) = weak.upgrade() {
-                app.set_self_deafened(!app.get_self_deafened());
-                if app.get_self_deafened() {
-                    app.set_self_muted(true);
-                    app.set_transmitting(false);
+                let audio = app.global::<Audio>();
+                audio.set_self_deafened(!audio.get_self_deafened());
+                if audio.get_self_deafened() {
+                    audio.set_self_muted(true);
+                    audio.set_transmitting(false);
                 }
                 Self::refresh_presentation(&app);
             }
@@ -139,25 +142,27 @@ impl Fixture {
             }
         });
         let weak = app.as_weak();
-        app.on_set_ptt_mode(move |value| {
+        app.global::<Audio>().on_set_ptt_mode(move |value| {
             if let Some(app) = weak.upgrade() {
-                app.set_ptt_mode(value);
-                app.set_transmitting(false);
+                let audio = app.global::<Audio>();
+                audio.set_ptt_mode(value);
+                audio.set_transmitting(false);
                 Self::refresh_presentation(&app);
             }
         });
         let weak = app.as_weak();
-        app.on_rebind_ptt(move || {
+        app.global::<Audio>().on_rebind_ptt(move || {
             if let Some(app) = weak.upgrade() {
-                app.set_ptt_mode(true);
-                app.set_rebinding(true);
+                let audio = app.global::<Audio>();
+                audio.set_ptt_mode(true);
+                audio.set_rebinding(true);
                 Self::refresh_presentation(&app);
             }
         });
         let weak = app.as_weak();
-        app.on_cancel_rebind(move || {
+        app.global::<Audio>().on_cancel_rebind(move || {
             if let Some(app) = weak.upgrade() {
-                app.set_rebinding(false);
+                app.global::<Audio>().set_rebinding(false);
                 Self::refresh_presentation(&app);
             }
         });
@@ -168,9 +173,9 @@ impl Fixture {
             }
         });
         let weak = app.as_weak();
-        app.on_retry_voice(move || {
+        app.global::<Audio>().on_retry_voice(move || {
             if let Some(app) = weak.upgrade() {
-                app.set_voice_error("".into());
+                app.global::<Audio>().set_voice_error("".into());
                 app.set_voice_notice("正在探测语音通路，请稍候".into());
                 Self::refresh_presentation(&app);
             }
@@ -186,7 +191,7 @@ impl Fixture {
         let weak = app.as_weak();
         app.on_leave(move || {
             if let Some(app) = weak.upgrade() {
-                app.set_reconnecting("".into());
+                app.global::<Session>().set_reconnecting("".into());
                 app.set_voice_notice("预览中的离开动作；此进程没有真实会话".into());
                 Self::refresh_presentation(&app);
             }
@@ -208,30 +213,34 @@ impl Fixture {
     // Simulated view-model output for these preview fixtures. There is no
     // presentation policy in CallPage: every command updates the supplied view.
     fn refresh_presentation(app: &App) {
-        let reconnecting = app.get_reconnecting();
-        let voice_error = app.get_voice_error();
+        let reconnecting = app.global::<Session>().get_reconnecting();
+        let voice_error = app.global::<Audio>().get_voice_error();
         let voice_notice = app.get_voice_notice();
         let status = if !reconnecting.is_empty() {
             "正在重连"
         } else if app.get_udp_failed() {
             "语音通路异常"
-        } else if !app.get_input_available() && !voice_error.is_empty() {
+        } else if !app.global::<Audio>().get_input_available() && !voice_error.is_empty() {
             "麦克风输入不可用"
-        } else if app.get_self_deafened() {
+        } else if app.global::<Audio>().get_self_deafened() {
             "已关闭声音 · 麦克风已关"
-        } else if app.get_self_muted() {
+        } else if app.global::<Audio>().get_self_muted() {
             "麦克风已关闭"
-        } else if !app.get_input_available() {
+        } else if !app.global::<Audio>().get_input_available() {
             "输入未就绪"
-        } else if app.get_transmitting() && !app.get_render_available() {
+        } else if app.global::<Audio>().get_transmitting()
+            && !app.global::<Audio>().get_render_available()
+        {
             "正在发送 · 播放不可用"
-        } else if app.get_transmitting() {
+        } else if app.global::<Audio>().get_transmitting() {
             "正在发送"
-        } else if !app.get_render_available() {
+        } else if !app.global::<Audio>().get_render_available() {
             "播放不可用"
-        } else if app.get_ptt_mode() && app.get_ptt_label().is_empty() {
+        } else if app.global::<Audio>().get_ptt_mode()
+            && app.global::<Audio>().get_ptt_label().is_empty()
+        {
             "未绑定说话键"
-        } else if app.get_ptt_mode() {
+        } else if app.global::<Audio>().get_ptt_mode() {
             "等待按键"
         } else {
             "等待人声"
@@ -302,8 +311,8 @@ impl Fixture {
                 name: name.clone().into(),
                 depth: 1,
                 is_me: index == 0,
-                muted: index == 2 || index == 0 && app.get_self_muted(),
-                deafened: index == 0 && app.get_self_deafened(),
+                muted: index == 2 || index == 0 && app.global::<Audio>().get_self_muted(),
+                deafened: index == 0 && app.global::<Audio>().get_self_deafened(),
                 speaking: index == 1,
                 volume: 100,
                 role: if index == 1 { 4 } else { 2 },
@@ -404,64 +413,73 @@ impl Fixture {
         app.set_tree_open(false);
         app.set_chat_open(false);
         app.set_diagnostics_open(false);
-        app.global::<Session>().set_nick("小鱼".into());
-        app.set_reconnecting("".into());
-        app.set_voice_error("".into());
+        let session = app.global::<Session>();
+        session.set_nick("小鱼".into());
+        session.set_reconnecting("".into());
+        app.global::<Audio>().set_voice_error("".into());
         app.set_voice_notice("".into());
-        app.set_processor_warning("".into());
+        app.global::<Audio>().set_processor_warning("".into());
         app.set_quality_warning("".into());
         app.set_self_status("等待人声".into());
         app.set_recovery_message("".into());
-        app.set_self_muted(false);
-        app.set_self_deafened(false);
-        app.set_ptt_mode(false);
-        app.set_ptt_label("鼠标侧键".into());
-        app.set_rebinding(false);
-        app.set_input_available(true);
-        app.set_render_available(true);
-        app.set_input_level(0.34);
+        let audio = app.global::<Audio>();
+        audio.set_self_muted(false);
+        audio.set_self_deafened(false);
+        audio.set_ptt_mode(false);
+        audio.set_ptt_label("鼠标侧键".into());
+        audio.set_rebinding(false);
+        audio.set_input_available(true);
+        audio.set_render_available(true);
+        audio.set_input_level(0.34);
         app.set_tcp_voice(false);
         app.set_udp_ok(true);
         app.set_udp_failed(false);
-        app.set_transmitting(false);
+        audio.set_transmitting(false);
         match case {
             "vad-sending" => {
-                app.set_transmitting(true);
-                app.set_input_level(0.76);
+                let audio = audio;
+                audio.set_transmitting(true);
+                audio.set_input_level(0.76);
             }
-            "muted" => app.set_self_muted(true),
+            "muted" => audio.set_self_muted(true),
             "deafened" => {
-                app.set_self_muted(true);
-                app.set_self_deafened(true);
+                let audio = audio;
+                audio.set_self_muted(true);
+                audio.set_self_deafened(true);
             }
             "ptt-unbound" => {
-                app.set_ptt_mode(true);
-                app.set_ptt_label("".into());
+                let audio = audio;
+                audio.set_ptt_mode(true);
+                audio.set_ptt_label("".into());
             }
-            "ptt-waiting" => app.set_ptt_mode(true),
+            "ptt-waiting" => audio.set_ptt_mode(true),
             "ptt-sending" => {
-                app.set_ptt_mode(true);
-                app.set_transmitting(true);
-                app.set_input_level(0.76);
+                let audio = audio;
+                audio.set_ptt_mode(true);
+                audio.set_transmitting(true);
+                audio.set_input_level(0.76);
             }
             "rebinding" => {
-                app.set_ptt_mode(true);
-                app.set_rebinding(true);
+                let audio = audio;
+                audio.set_ptt_mode(true);
+                audio.set_rebinding(true);
             }
             "reconnecting" => {
-                app.set_reconnecting("连接中断，正在重连，频道和成员暂时保留".into());
-                app.set_input_available(false);
+                session.set_reconnecting("连接中断，正在重连，频道和成员暂时保留".into());
+                audio.set_input_available(false);
             }
             "capture-failed" => {
-                app.set_input_available(false);
-                app.set_voice_error("麦克风不可用：设备已移除，请重新选择设备".into());
+                let audio = audio;
+                audio.set_input_available(false);
+                audio.set_voice_error("麦克风不可用：设备已移除，请重新选择设备".into());
                 app.set_self_status("麦克风输入不可用".into());
             }
             "render-failed" => {
-                app.set_render_available(false);
-                app.set_voice_error("播放不可用：扬声器已移除；麦克风仍在发送".into());
-                app.set_transmitting(true);
-                app.set_input_level(0.76);
+                let audio = audio;
+                audio.set_render_available(false);
+                audio.set_voice_error("播放不可用：扬声器已移除；麦克风仍在发送".into());
+                audio.set_transmitting(true);
+                audio.set_input_level(0.76);
                 app.set_self_status("正在发送 · 播放不可用".into());
             }
             "tcp-fallback" => {
@@ -469,7 +487,9 @@ impl Fixture {
                 app.set_udp_ok(false);
             }
             "apm-failed" => {
-                app.set_processor_warning(client_runtime::ProcessorStatus::Failed.warning().into());
+                audio.set_processor_warning(
+                    client_runtime::ProcessorStatus::Failed.warning().into(),
+                );
             }
             "weak-network" => {
                 app.set_quality_warning("接收语音质量波动（1 路） · 详情见诊断信息".into());
@@ -482,10 +502,10 @@ impl Fixture {
                 app.set_udp_ok(false);
             }
             "long-nickname-key" => {
-                app.global::<Session>()
-                    .set_nick("非常非常长的自我昵称 · Lighthouse 2026".into());
-                app.set_ptt_mode(true);
-                app.set_ptt_label("Left Control + Mouse Extra Button 2".into());
+                session.set_nick("非常非常长的自我昵称 · Lighthouse 2026".into());
+                let audio = audio;
+                audio.set_ptt_mode(true);
+                audio.set_ptt_label("Left Control + Mouse Extra Button 2".into());
             }
             "chat" => app.set_chat_open(true),
             "diagnostics" => app.set_diagnostics_open(true),
@@ -498,7 +518,7 @@ impl Fixture {
             "twelve-members" => 12,
             _ => 4,
         });
-        app.set_connected(true);
+        session.set_connected(true);
         Self::refresh_presentation(&app);
         if case == "member-menu" {
             self.open_member(4);

@@ -58,7 +58,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_retry_voice(move || {
+        app.global::<Audio>().on_retry_voice(move || {
             if let Some(app) = weak.upgrade() {
                 load_devices(&app, &state);
                 restart_voice(&app, &state);
@@ -131,7 +131,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_pick_capture(move |index| {
+        app.global::<Audio>().on_pick_capture(move |index| {
             let Some(app) = weak.upgrade() else { return };
             {
                 let mut locked = state.lock().expect("state poisoned");
@@ -149,7 +149,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
         // 从检测结果里点一行：直接按设备 id 选，不经过下拉框的序号。
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_pick_capture_id(move |id| {
+        app.global::<Audio>().on_pick_capture_id(move |id| {
             let Some(app) = weak.upgrade() else { return };
             let id = id.to_string();
             {
@@ -166,7 +166,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
                 .iter()
                 .position(|known| known.as_deref() == Some(id.as_str()));
             if let Some(index) = index {
-                app.set_capture_index(index as i32);
+                app.global::<Audio>().set_capture_index(index as i32);
             }
             restart_voice(&app, &state);
         });
@@ -175,7 +175,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_pick_render(move |index| {
+        app.global::<Audio>().on_pick_render(move |index| {
             let Some(app) = weak.upgrade() else { return };
             {
                 let mut locked = state.lock().expect("state poisoned");
@@ -192,7 +192,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_toggle_monitor(move || {
+        app.global::<Audio>().on_toggle_monitor(move || {
             let Some(app) = weak.upgrade() else { return };
             let Some(runtime) = current_runtime(&state) else {
                 return;
@@ -206,7 +206,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_set_vad(move |level| {
+        app.global::<Audio>().on_set_vad(move |level| {
             let mode = {
                 let mut locked = state.lock().expect("state poisoned");
                 locked.settings.vad_threshold_db = level_to_db(level);
@@ -284,7 +284,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_set_ptt_mode(move |ptt| {
+        app.global::<Audio>().on_set_ptt_mode(move |ptt| {
             let Some(app) = weak.upgrade() else { return };
             let mode = {
                 let mut locked = state.lock().expect("state poisoned");
@@ -307,24 +307,24 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let hotkeys = hotkeys.clone();
         let weak = app.as_weak();
-        app.on_rebind_ptt(move || {
+        app.global::<Audio>().on_rebind_ptt(move || {
             let (Some(app), Some(hotkeys)) = (weak.upgrade(), hotkeys.as_ref()) else {
                 return;
             };
             REBIND.with(|slot| *slot.borrow_mut() = Some(hotkeys.capture_next()));
-            app.set_rebinding(true);
+            app.global::<Audio>().set_rebinding(true);
         });
     }
 
     {
         let weak = app.as_weak();
-        app.on_cancel_rebind(move || {
+        app.global::<Audio>().on_cancel_rebind(move || {
             let Some(app) = weak.upgrade() else { return };
             if let Some(hotkeys) = &hotkeys {
                 hotkeys.cancel_capture();
             }
             REBIND.with(|slot| *slot.borrow_mut() = None);
-            app.set_rebinding(false);
+            app.global::<Audio>().set_rebinding(false);
         });
     }
 }
@@ -348,8 +348,9 @@ pub(crate) fn spawn_ptt_poll(
         if let Some(key) = captured {
             REBIND.with(|slot| *slot.borrow_mut() = None);
             hotkeys.set_ptt(Some(key));
-            app.set_rebinding(false);
-            app.set_ptt_label(key.label().into());
+            let audio = app.global::<Audio>();
+            audio.set_rebinding(false);
+            audio.set_ptt_label(key.label().into());
             let mut locked = state.lock().expect("state poisoned");
             locked.settings.ptt_key = Some(key);
             locked.persist_settings();

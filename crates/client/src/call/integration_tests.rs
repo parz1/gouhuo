@@ -34,7 +34,7 @@ use slint::{
 use voice_types::{TransmitMode, VoiceStats};
 
 use super::SlintAdapter;
-use crate::{App, HomeState, Row, Seat, SeatGeometry};
+use crate::{App, Audio, HomeState, Row, Seat, SeatGeometry, Session};
 
 struct TestPlatform(Rc<MinimalSoftwareWindow>);
 
@@ -273,15 +273,20 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     let mut volumes = BTreeMap::new();
     let image = slint::Image::from_rgba8(slint::SharedPixelBuffer::new(1, 1));
     // Deliberately disagree with the GUI defaults: the adapter must overwrite them.
-    app.set_ptt_mode(false);
+    app.global::<Audio>().set_ptt_mode(false);
     apply(&app, &project(&state, &snapshot, &roster, &volumes), &image);
-    assert!(app.get_connected() && app.get_transmitting());
+    assert!(app.global::<Session>().get_connected() && app.global::<Audio>().get_transmitting());
     assert_eq!(app.get_self_status(), SelfStatus::Sending.label());
-    assert!(app.get_input_available() && app.get_render_available());
-    assert!((app.get_input_level() - 0.7).abs() < f32::EPSILON);
-    assert!(app.get_ptt_mode() && app.get_udp_ok());
-    assert_eq!(app.get_capture_in_use(), "Test microphone");
-    assert!(app.get_capture_is_virtual());
+    assert!(
+        app.global::<Audio>().get_input_available() && app.global::<Audio>().get_render_available()
+    );
+    assert!((app.global::<Audio>().get_input_level() - 0.7).abs() < f32::EPSILON);
+    assert!(app.global::<Audio>().get_ptt_mode() && app.get_udp_ok());
+    assert_eq!(
+        app.global::<Audio>().get_capture_in_use(),
+        "Test microphone"
+    );
+    assert!(app.global::<Audio>().get_capture_is_virtual());
     assert_eq!(app.get_channel_count(), 3);
     assert_eq!(row(&app, true, 7).count, 3);
     assert_eq!(row(&app, true, 8).count, 1);
@@ -309,8 +314,8 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     snapshot.intent.muted = true;
     assert!(!roster.my_user().unwrap().self_muted);
     apply(&app, &project(&state, &snapshot, &roster, &volumes), &image);
-    assert!(app.get_self_muted() && app.get_input_available());
-    assert!(!app.get_transmitting());
+    assert!(app.global::<Audio>().get_self_muted() && app.global::<Audio>().get_input_available());
+    assert!(!app.global::<Audio>().get_transmitting());
     assert_eq!(app.get_self_status(), SelfStatus::Muted.label());
     assert!(row(&app, false, 7).muted && !row(&app, false, 7).speaking);
     let me = seats.row_data(0).unwrap();
@@ -448,9 +453,11 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     let recovering = project(&state, &snapshot, &roster, &volumes);
     apply(&app, &recovering, &image);
     SlintAdapter::apply_activity(&app, &recovering.audio);
-    assert!(app.get_connected() && !app.global::<HomeState>().get_connecting());
-    assert!(!app.get_transmitting() && !app.get_input_available());
-    assert_eq!(app.get_input_level(), 0.0);
+    assert!(app.global::<Session>().get_connected() && !app.global::<HomeState>().get_connecting());
+    assert!(
+        !app.global::<Audio>().get_transmitting() && !app.global::<Audio>().get_input_available()
+    );
+    assert_eq!(app.global::<Audio>().get_input_level(), 0.0);
     assert!(!app.get_udp_ok() && !app.get_udp_failed());
     assert_eq!(app.get_self_status(), SelfStatus::Reconnecting.label());
     assert_eq!(app.get_recovery_message(), recovering.audio.reconnecting);
@@ -485,10 +492,10 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
         &app,
         &CallViewModel::project_audio(&state, &snapshot, false),
     );
-    assert!(!app.get_connected() && !app.get_transmitting());
-    assert!(app.get_input_available() && app.get_monitoring());
-    assert_eq!(app.get_input_level(), 0.5);
-    assert!(!app.get_ptt_mode());
+    assert!(!app.global::<Session>().get_connected() && !app.global::<Audio>().get_transmitting());
+    assert!(app.global::<Audio>().get_input_available() && app.global::<Audio>().get_monitoring());
+    assert_eq!(app.global::<Audio>().get_input_level(), 0.5);
+    assert!(!app.global::<Audio>().get_ptt_mode());
     assert_eq!(app.get_self_status(), SelfStatus::Offline.label());
     assert!(app.get_recovery_message().is_empty());
     snapshot.intent.mode = TransmitMode::PushToTalk;
@@ -497,12 +504,12 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
         &CallViewModel::project_audio(&state, &snapshot, false),
     );
     assert!(
-        app.get_ptt_mode(),
+        app.global::<Audio>().get_ptt_mode(),
         "PTT mode must come from the snapshot while offline too"
     );
-    assert_eq!(app.get_input_level(), 0.5);
+    assert_eq!(app.global::<Audio>().get_input_level(), 0.5);
     // Exercise channel management through real delegates and popup menus.
-    app.set_connected(false);
+    app.global::<Session>().set_connected(false);
     settle(&window);
     app.set_rows(ModelRc::new(VecModel::from(vec![
         Row {
@@ -522,7 +529,7 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
             ..Default::default()
         },
     ])));
-    app.set_connected(true);
+    app.global::<Session>().set_connected(true);
     app.set_recovery_message("".into());
     window.set_size(slint::LogicalSize::new(760.0, 520.0));
     settle(&window);

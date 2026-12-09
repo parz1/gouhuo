@@ -124,7 +124,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .set_home_fire(stage.still());
                 }
             });
-        app.set_connected(false);
+        app.global::<Session>().set_connected(false);
         app.set_show_settings(false);
         let home = app.global::<HomeState>();
         home.set_has_hero(false);
@@ -149,21 +149,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         app.set_show_settings(true);
         app.global::<Updates>()
             .set_current_version(env!("CARGO_PKG_VERSION").into());
-        app.set_capture_devices(
+        app.global::<Audio>().set_capture_devices(
             Rc::new(slint::VecModel::from(vec!["系统默认麦克风".into()])).into(),
         );
-        app.set_render_devices(
+        app.global::<Audio>().set_render_devices(
             Rc::new(slint::VecModel::from(vec!["系统默认扬声器".into()])).into(),
         );
-        app.set_capture_in_use("系统默认麦克风".into());
+        app.global::<Audio>()
+            .set_capture_in_use("系统默认麦克风".into());
         let history = app.global::<History>();
         history.set_available(true);
         history.set_summary("最近状态：等待重连 · 2026-10-06 08:30:02 UTC".into());
         history.set_report("2026-10-06 08:30:02 UTC\n等待重连 · 本机连接 9ab1a4c0 · 第 1 代\n重连第 2 次，等待 2.0 秒\n长时间未收到服务器响应 · 本机观测\n\n2026-10-06 08:20:00 UTC\n服务器已连接 · 本机连接 9ab1a4c0 · 第 1 代".into());
         let clears = Rc::new(std::cell::Cell::new(0));
         let count = clears.clone();
-        app.global::<History>()
-            .on_clear(move || count.set(count.get() + 1));
+        history.on_clear(move || count.set(count.get() + 1));
         if settings_keyboard_only {
             app.set_settings_tab(0);
             render(
@@ -202,11 +202,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 4,
                 "keyboard must reach history in a minimum-size window"
             );
-            app.set_connected(false);
+            app.global::<Session>().set_connected(false);
             render(&window, 400, 360, 1.0, &folder.join("history-offline.png"));
             assert!(app.get_show_settings());
             assert_eq!(app.get_settings_tab(), 4);
-            app.global::<History>().set_show_clear(true);
+            history.set_show_clear(true);
             render(
                 &window,
                 400,
@@ -215,23 +215,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &folder.join("history-clear-confirmation.png"),
             );
             key(&app, slint::platform::Key::Escape);
-            assert!(!app.global::<History>().get_show_clear());
+            assert!(!history.get_show_clear());
             assert_eq!(clears.get(), 0, "Escape must not clear history");
             key(&app, " ");
             assert!(
-                app.global::<History>().get_show_clear(),
+                history.get_show_clear(),
                 "dismissal must restore clear-button focus"
             );
             key(&app, slint::platform::Key::Tab);
             key(&app, slint::platform::Key::Tab);
             key(&app, " ");
             assert!(
-                !app.global::<History>().get_show_clear(),
+                !history.get_show_clear(),
                 "Tab must cycle within the confirmation dialog"
             );
             assert_eq!(clears.get(), 0);
             key(&app, " ");
-            assert!(app.global::<History>().get_show_clear());
+            assert!(history.get_show_clear());
             key(&app, slint::platform::Key::Tab);
             key(&app, slint::platform::Key::Return);
             assert_eq!(
@@ -239,7 +239,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 1,
                 "only explicit confirmation may request clear"
             );
-            assert!(!app.global::<History>().get_show_clear());
+            assert!(!history.get_show_clear());
 
             render(
                 &window,
@@ -248,7 +248,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 1.0,
                 &folder.join("keyboard-navigation-after.png"),
             );
-            app.set_connected(true);
+            app.global::<Session>().set_connected(true);
             for (width, height, gear_x, gear_y) in
                 [(400, 360, 370.0, 331.0), (760, 520, 730.0, 487.0)]
             {
@@ -378,15 +378,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
                 key(&app, slint::platform::Key::Escape);
                 assert!(
-                    !app.global::<Updates>().get_show_dialog(),
+                    !updates.get_show_dialog(),
                     "Escape must close the update dialog"
                 );
                 assert_eq!(
-                    app.global::<Updates>().get_latest_version(),
+                    updates.get_latest_version(),
                     "0.4.0",
                     "dismissal preserves release information"
                 );
-                app.global::<Updates>().set_show_dialog(true);
+                updates.set_show_dialog(true);
                 render(
                     &window,
                     w,
@@ -397,10 +397,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 key(&app, slint::platform::Key::Tab);
                 key(&app, " ");
                 assert!(
-                    !app.global::<Updates>().get_show_dialog(),
+                    !updates.get_show_dialog(),
                     "the close button must work with Tab and Space"
                 );
-                app.global::<Updates>().set_show_dialog(true);
+                updates.set_show_dialog(true);
                 render(
                     &window,
                     w,
@@ -410,7 +410,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
                 click(&app, 2.0, 2.0);
                 assert!(
-                    !app.global::<Updates>().get_show_dialog(),
+                    !updates.get_show_dialog(),
                     "the backdrop must dismiss the dialog"
                 );
             }
@@ -431,7 +431,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         // Regression: switching categories must discard the previous scroll offset.
         for scale in [1.0, 1.25, 1.5, 2.0] {
-            app.set_ptt_mode(false);
+            app.global::<Audio>().set_ptt_mode(false);
             app.set_settings_tab(3);
             let suffix = (scale * 100.0) as u32;
             render(
@@ -463,7 +463,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &folder.join(format!("category-reset-{suffix}.png")),
             );
             click(&app, 310.0, 156.0);
-            assert!(app.get_ptt_mode(), "switching categories after scrolling must leave the new mode control reachable ({scale}x DPI)");
+            assert!(app.global::<Audio>().get_ptt_mode(), "switching categories after scrolling must leave the new mode control reachable ({scale}x DPI)");
         }
         println!(
             "Settings sections and update states rendered; navigation and dialog dismissal passed."
@@ -544,7 +544,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().any(|arg| arg == "--resilience-only") {
         let retries = Rc::new(std::cell::Cell::new(0));
         let count = retries.clone();
-        app.on_retry_voice(move || count.set(count.get() + 1));
+        app.global::<Audio>()
+            .on_retry_voice(move || count.set(count.get() + 1));
         for (w, h) in [(400, 360), (760, 520)] {
             for scale in [1.0, 2.0] {
                 fixture.apply("apm-failed");
@@ -572,8 +573,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &folder.join(format!("apm-settings-{w}x{h}-{scale}.png")),
                 );
                 fixture.apply("capture-failed");
-                app.set_voice_error("麦克风采集已停滞，正在尝试恢复；请检查设备。".into());
-                app.set_recovery_message(app.get_voice_error());
+                app.global::<Audio>()
+                    .set_voice_error("麦克风采集已停滞，正在尝试恢复；请检查设备。".into());
+                app.set_recovery_message(app.global::<Audio>().get_voice_error());
                 render(
                     &window,
                     w,
@@ -582,8 +584,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &folder.join(format!("capture-stalled-{w}x{h}-{scale}.png")),
                 );
                 fixture.apply("render-failed");
-                app.set_voice_error("播放已停滞，正在尝试恢复；麦克风仍可能在发送。".into());
-                app.set_recovery_message(app.get_voice_error());
+                app.global::<Audio>()
+                    .set_voice_error("播放已停滞，正在尝试恢复；麦克风仍可能在发送。".into());
+                app.set_recovery_message(app.global::<Audio>().get_voice_error());
                 render(
                     &window,
                     w,
@@ -672,7 +675,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
             if *case == "render-failed" {
                 assert!(
-                    app.get_transmitting(),
+                    app.global::<Audio>().get_transmitting(),
                     "output failure still projects actual sending"
                 );
             }
@@ -681,7 +684,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "capture-failed" | "udp-failed" | "reconnecting" | "deafened" | "muted"
             ) {
                 assert!(
-                    !app.get_transmitting(),
+                    !app.global::<Audio>().get_transmitting(),
                     "the fixture model must supply its effective sending fact"
                 );
             }
@@ -698,34 +701,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     render(&window, 400, 360, 1.0, &folder.join("pointer-keyboard.png"));
     click(&app, 70.0, 331.0);
     assert!(
-        app.get_self_muted(),
+        app.global::<Audio>().get_self_muted(),
         "minimum dock mute button must be reachable"
     );
     key(&app, " ");
     assert!(
-        !app.get_self_muted(),
+        !app.global::<Audio>().get_self_muted(),
         "Space must activate the focused mute button"
     );
     click(&app, 235.0, 331.0);
     assert!(
-        app.get_self_deafened() && app.get_self_muted(),
+        app.global::<Audio>().get_self_deafened() && app.global::<Audio>().get_self_muted(),
         "closing sound also mutes"
     );
     click(&app, 70.0, 331.0);
     assert!(
-        app.get_self_muted(),
+        app.global::<Audio>().get_self_muted(),
         "disabled open mic cannot bypass deafening"
     );
     click(&app, 235.0, 331.0);
     assert!(
-        !app.get_self_deafened() && app.get_self_muted(),
+        !app.global::<Audio>().get_self_deafened() && app.global::<Audio>().get_self_muted(),
         "opening sound retains mute intent"
     );
     click(&app, 40.0, 56.0);
     assert!(app.get_tree_open(), "channel navigation is reachable");
     click(&app, 70.0, 331.0);
     assert!(
-        !app.get_self_muted(),
+        !app.global::<Audio>().get_self_muted(),
         "dock remains reachable under navigation"
     );
     key(&app, slint::platform::Key::Escape);
@@ -831,7 +834,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let recovery = app.get_recovery_message();
             click(&app, 70.0, 331.0);
             assert!(
-                app.get_self_muted(),
+                app.global::<Audio>().get_self_muted(),
                 "SelfDock must remain reachable below the expanded host"
             );
             assert_eq!(
@@ -909,7 +912,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         key(&app, slint::platform::Key::Tab);
         key(&app, " ");
         assert!(
-            app.get_ptt_mode(),
+            app.global::<Audio>().get_ptt_mode(),
             "restored mode focus must reopen the menu and select PTT with the keyboard"
         );
         click(&app, 60.0, dock_y);

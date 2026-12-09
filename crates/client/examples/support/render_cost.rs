@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Offline native-window experiment. CPU is whole-process user + kernel time,
 //! not GPU time. No engine, audio, network, or physical input is used.
-use crate::{fixture::Fixture, App};
+use crate::{fixture::Fixture, App, Audio};
 use slint::ComponentHandle;
 use std::{
     cell::Cell,
@@ -126,7 +126,7 @@ pub fn install(app: &App, fixture: Rc<Fixture>) -> Option<slint::Timer> {
                     let _ = slint::quit_event_loop();
                     return;
                 }
-                app.set_input_level(0.34);
+                app.global::<Audio>().set_input_level(0.34);
                 mode_started = now;
                 measurement = None;
                 valid = true;
@@ -138,7 +138,7 @@ pub fn install(app: &App, fixture: Rc<Fixture>) -> Option<slint::Timer> {
             fire_updates += 1;
         }
         if mode >= 2 {
-            app.set_input_level((tick % 20) as f32 / 20.0);
+            app.global::<Audio>().set_input_level((tick % 20) as f32 / 20.0);
             meter_updates += 1;
         }
     });

@@ -102,9 +102,10 @@ pub(crate) fn on_connected(
 /// 手动生成快照；不包含邀请凭据、身份密钥或聊天内容。
 pub(crate) fn diagnostics(app: &App, state: &Arc<Mutex<State>>) -> String {
     let locked = state.lock().expect("state poisoned");
-    let output = app
+    let audio = app.global::<Audio>();
+    let output = audio
         .get_render_devices()
-        .row_data(app.get_render_index().max(0) as usize)
+        .row_data(audio.get_render_index().max(0) as usize)
         .unwrap_or_default();
     let mut text = format!(
         "篝火 {} / 协议 {} / {}
@@ -116,15 +117,15 @@ pub(crate) fn diagnostics(app: &App, state: &Arc<Mutex<State>>) -> String {
         env!("CARGO_PKG_VERSION"),
         protocol::control::PROTOCOL_VERSION,
         std::env::consts::OS,
-        if app.get_connected() {
+        if app.global::<Session>().get_connected() {
             "已连接"
         } else {
             "未连接"
         },
-        app.get_capture_in_use(),
+        audio.get_capture_in_use(),
         output,
-        app.get_self_muted(),
-        app.get_self_deafened()
+        audio.get_self_muted(),
+        audio.get_self_deafened()
     );
     if let Some(runtime) = locked.runtime.as_ref() {
         text.push_str(&format!(
@@ -192,7 +193,7 @@ pub(crate) fn diagnostics(app: &App, state: &Arc<Mutex<State>>) -> String {
         "语音提示：{} {}
 连接提示：{} {}
 ",
-        app.get_voice_error(),
+        app.global::<Audio>().get_voice_error(),
         app.get_voice_notice(),
         home.get_error_headline(),
         home.get_error_advice()
@@ -280,7 +281,8 @@ pub(crate) fn spawn_status_poll(weak: slint::Weak<App>, state: Arc<Mutex<State>>
         SlintAdapter::apply_audio(&app, &view);
         update_tray(&view, client.as_ref());
 
-        let ptt_needed = app.get_rebinding() || (client.is_some() && view.self_state.ptt_mode);
+        let ptt_needed =
+            app.global::<Audio>().get_rebinding() || (client.is_some() && view.self_state.ptt_mode);
         PTT_TIMER.with(|slot| {
             if let Some(timer) = slot.borrow().as_ref() {
                 if ptt_needed && !timer.running() {

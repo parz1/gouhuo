@@ -183,14 +183,15 @@ fn run(instance_key: &str) -> Result<(), Failure> {
     } else {
         stored.nick.clone().into()
     });
-    app.set_ptt_label(
+    app.global::<Audio>().set_ptt_label(
         stored
             .ptt_key
             .map(|key| key.label())
             .unwrap_or_default()
             .into(),
     );
-    app.set_vad_level(db_to_level(stored.vad_threshold_db));
+    app.global::<Audio>()
+        .set_vad_level(db_to_level(stored.vad_threshold_db));
     let prefs = app.global::<Prefs>();
     prefs.set_cue_sounds(stored.cue_sounds);
     prefs.set_announce_names(stored.announce_names);
@@ -371,13 +372,13 @@ fn wire_update(app: &App, state: &Arc<Mutex<State>>) {
                         updates.set_source(available.source.into());
                         *url.lock().expect("url poisoned") =
                             (available.url, available.download_url);
-                        let updates = app.global::<Updates>();
+                        let updates = updates;
                         updates.set_latest_version(available.version.clone().into());
                         updates.set_reminder_version(available.version.into());
                         updates.set_status(3);
                         updates.set_checked(true);
                         if manual {
-                            app.global::<Updates>().set_show_dialog(true);
+                            updates.set_show_dialog(true);
                         }
                     }
                     update::CheckResult::Current => {
@@ -388,7 +389,7 @@ fn wire_update(app: &App, state: &Arc<Mutex<State>>) {
                         updates.set_reminder_version("".into());
                         updates.set_show_dialog(false);
                         *url.lock().expect("url poisoned") = (String::new(), String::new());
-                        let updates = app.global::<Updates>();
+                        let updates = updates;
                         updates.set_has_download(false);
                         updates.set_notes("".into());
                     }
@@ -778,7 +779,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_toggle_mute(move || {
+        app.global::<Audio>().on_toggle_mute(move || {
             let Some(app) = weak.upgrade() else { return };
             dispatch_call(&state, CallCommand::ToggleMute);
             sync_audio(&app, &state);
@@ -788,7 +789,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_toggle_deafen(move || {
+        app.global::<Audio>().on_toggle_deafen(move || {
             let Some(app) = weak.upgrade() else { return };
             dispatch_call(&state, CallCommand::ToggleDeafen);
             sync_audio(&app, &state);
