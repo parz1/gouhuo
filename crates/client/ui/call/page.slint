@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Row, ChatRow } from "types.slint";
 import { Seat, SeatGeometry } from "../campfire.slint";
-import { CallTokens } from "tokens.slint";
+import { Theme } from "../theme.slint";
 import { CallButton } from "controls/button.slint";
 import { CallHeader } from "header.slint";
 import { ChannelNavigator } from "navigator.slint";
@@ -120,7 +120,7 @@ export component CallPage inherits Rectangle {
         root.overlay = 1;
     }
     function close-navigation() { root.tree-open = false; root.navigation-focus += 1; }
-    background: CallTokens.bg;
+    background: Theme.bg;
     forward-focus: page-keys;
     page-keys := FocusScope {
         init => { if (root.preview-enabled && root.settings-focus == 0) { self.focus(); } }
@@ -160,7 +160,7 @@ export component CallPage inherits Rectangle {
                         rename-channel(id, name) => { root.rename-channel(id, name); }
                     }
                 }
-                if !root.narrow: Rectangle { width: 1px; background: CallTokens.line; }
+                if !root.narrow: Rectangle { width: 1px; background: Theme.line; }
                 VerticalLayout {
                     horizontal-stretch: 1;
                     min-width: 0;
@@ -173,16 +173,16 @@ export component CallPage inherits Rectangle {
                         more => { root.close-overlay(false); root.overlay = 2; }
                         leave => { root.leave(); }
                     }
-                    Rectangle { height: 1px; background: CallTokens.line; }
-                    if root.tcp-voice: Text { text: "兼容连接 · 延迟可能增加"; height: 24px; color: CallTokens.dim; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                    Rectangle { height: 1px; background: Theme.line; }
+                    if root.tcp-voice: Text { text: "兼容连接 · 延迟可能增加"; height: 24px; color: Theme.dim; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
                     if root.processor-warning != "": Rectangle {
-                        background: CallTokens.panel;
+                        background: Theme.panel;
                         HorizontalLayout {
                             padding: 8px; spacing: 8px;
                             Text {
                                 text: root.processor-warning; wrap: word-wrap;
                                 horizontal-stretch: 1; min-width: 0;
-                                color: CallTokens.warm; font-size: 12px;
+                                color: Theme.accent; font-size: 12px;
                                 vertical-alignment: center;
                             }
                             CallButton { width: 72px; height: 30px; label: "重试语音"; clicked => { root.retry-voice(); } }
@@ -196,7 +196,7 @@ export component CallPage inherits Rectangle {
                     }
                     if root.quality-warning != "": Text {
                         text: root.quality-warning; wrap: word-wrap;
-                        color: CallTokens.warm; font-size: 12px;
+                        color: Theme.accent; font-size: 12px;
                         horizontal-alignment: center;
                     }
                     content := Rectangle {

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { CallTokens } from "tokens.slint";
 import { CallButton } from "controls/button.slint";
 import { Theme } from "../theme.slint";
 
@@ -23,7 +22,7 @@ component SelfIdentity inherits Rectangle {
         }
     }
     border-width: identity-focus.has-focus ? 2px : 0px;
-    border-color: CallTokens.warm;
+    border-color: Theme.accent;
     border-radius: 6px;
     accessible-role: button;
     accessible-label: root.nick + "，我" + (root.net-summary == "" ? "" : "，网络 " + root.net-summary) + "，查看身份详情";
@@ -38,7 +37,7 @@ component SelfIdentity inherits Rectangle {
                 width: 32px;
                 height: 32px;
                 border-radius: 8px;
-                background: CallTokens.channel-active; border-width: 1px; border-color: #494035;
+                background: Theme.active-surface; border-width: 1px; border-color: #494035;
                 Image { source: root.stone; width: 100%; height: 100%; image-fit: contain; image-rendering: pixelated; }
             }
         }
@@ -46,8 +45,8 @@ component SelfIdentity inherits Rectangle {
             alignment: center;
             spacing: 2px;
             min-width: 0;
-            Text { text: root.nick; font-weight: 600; height: 18px; min-width: 0; overflow: elide; color: CallTokens.text; font-size: 13px; }
-            if root.net-summary != "": Text { text: root.net-summary; height: 14px; min-width: 0; overflow: elide; color: root.net-level >= 3 ? Theme.danger : root.net-level == 2 ? Theme.warn : CallTokens.dim; font-size: 11px; }
+            Text { text: root.nick; font-weight: 600; height: 18px; min-width: 0; overflow: elide; color: Theme.text; font-size: 13px; }
+            if root.net-summary != "": Text { text: root.net-summary; height: 14px; min-width: 0; overflow: elide; color: root.net-level >= 3 ? Theme.danger : root.net-level == 2 ? Theme.warn : Theme.dim; font-size: 11px; }
         }
     }
     TouchArea { mouse-cursor: pointer; clicked => { identity-focus.focus(); root.details(); } }
@@ -66,8 +65,8 @@ component InputMeter inherits Rectangle {
         HorizontalLayout {
             height: 24px;
             spacing: 6px;
-            Rectangle { width: 14px; height: 24px; Image { y: 5px; source: @image-url("icons/mic.svg"); width: 14px; height: 14px; colorize: CallTokens.dim; } }
-            Text { text: root.available ? "麦克风输入" : "输入未就绪"; min-width: 0; height: 24px; vertical-alignment: center; overflow: elide; color: CallTokens.dim; font-size: 12px; }
+            Rectangle { width: 14px; height: 24px; Image { y: 5px; source: @image-url("icons/mic.svg"); width: 14px; height: 14px; colorize: Theme.dim; } }
+            Text { text: root.available ? "麦克风输入" : "输入未就绪"; min-width: 0; height: 24px; vertical-alignment: center; overflow: elide; color: Theme.dim; font-size: 12px; }
         }
         Rectangle {
             height: 16px;
@@ -76,10 +75,10 @@ component InputMeter inherits Rectangle {
                 width: 100%;
                 height: 5px;
                 border-radius: 3px;
-                background: CallTokens.line;
+                background: Theme.line;
                 clip: true;
-                Rectangle { x: 0; y: 0; width: parent.width * (root.available ? Math.clamp(root.level, 0, 1) : 0); height: 100%; border-radius: 3px; background: root.level > 0.92 ? CallTokens.danger : CallTokens.warm; }
-                if root.available && !root.ptt: Rectangle { x: parent.width * Math.clamp(root.threshold, 0, 1); y: 0; width: 2px; height: 100%; background: CallTokens.text; }
+                Rectangle { x: 0; y: 0; width: parent.width * (root.available ? Math.clamp(root.level, 0, 1) : 0); height: 100%; border-radius: 3px; background: root.level > 0.92 ? Theme.danger : Theme.accent; }
+                if root.available && !root.ptt: Rectangle { x: parent.width * Math.clamp(root.threshold, 0, 1); y: 0; width: 2px; height: 100%; background: Theme.text; }
             }
         }
     }
@@ -97,8 +96,8 @@ component TalkModeEntry inherits Rectangle {
     min-width: 0;
     border-radius: 5px;
     border-width: keyboard.has-focus ? 2px : 0px;
-    border-color: CallTokens.warm;
-    background: touch.has-hover ? CallTokens.hover : transparent;
+    border-color: Theme.accent;
+    background: touch.has-hover ? Theme.hover : transparent;
     accessible-role: button;
     accessible-label: root.accessible-name;
     accessible-action-default => { root.clicked(); }
@@ -113,11 +112,11 @@ component TalkModeEntry inherits Rectangle {
     }
     HorizontalLayout {
         spacing: 6px;
-        Text { text: root.label; height: 24px; min-width: 0; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; color: CallTokens.text; font-size: 12px; }
+        Text { text: root.label; height: 24px; min-width: 0; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; color: Theme.text; font-size: 12px; }
         Rectangle {
             width: 14px;
             height: 24px;
-            Image { y: 5px; width: 14px; height: 14px; source: root.cancelling ? @image-url("icons/close.svg") : @image-url("icons/chevron.svg"); colorize: CallTokens.dim; }
+            Image { y: 5px; width: 14px; height: 14px; source: root.cancelling ? @image-url("icons/close.svg") : @image-url("icons/chevron.svg"); colorize: Theme.dim; }
         }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { keyboard.focus(); root.clicked(); } }
@@ -148,8 +147,8 @@ component TalkStatus inherits Rectangle {
         HorizontalLayout {
             height: 16px;
             spacing: 6px;
-            Rectangle { width: 6px; height: 16px; Rectangle { x: 0; y: 5px; width: 6px; height: 6px; border-radius: 3px; background: root.sending ? CallTokens.speaking : CallTokens.dim; } }
-            Text { text: root.rebinding ? "按键完成 · 点击取消" : root.ptt && root.status == "等待按键" && root.key-label != "" ? "等待 " + root.key-label : root.status; min-width: 0; height: 16px; vertical-alignment: center; overflow: elide; color: root.sending ? CallTokens.speaking : CallTokens.dim; font-size: 11px; }
+            Rectangle { width: 6px; height: 16px; Rectangle { x: 0; y: 5px; width: 6px; height: 6px; border-radius: 3px; background: root.sending ? Theme.speaking : Theme.dim; } }
+            Text { text: root.rebinding ? "按键完成 · 点击取消" : root.ptt && root.status == "等待按键" && root.key-label != "" ? "等待 " + root.key-label : root.status; min-width: 0; height: 16px; vertical-alignment: center; overflow: elide; color: root.sending ? Theme.speaking : Theme.dim; font-size: 11px; }
         }
     }
 }
@@ -235,19 +234,19 @@ export component SelfDock inherits Rectangle {
     callback settings();
     callback focused();
     height: root.compact ? 97px : 57px;
-    background: CallTokens.panel;
+    background: Theme.panel;
     VerticalLayout {
         spacing: 0;
-        Rectangle { height: 1px; background: CallTokens.line; }
+        Rectangle { height: 1px; background: Theme.line; }
         if !root.compact: HorizontalLayout {
             padding-left: 12px; padding-right: 12px; padding-top: 8px; padding-bottom: 8px;
             spacing: 8px;
             SelfIdentity { width: 112px; height: 40px; nick: root.nick; net-summary: root.net-summary; net-level: root.net-level; stone: root.identity-image; focus-epoch: root.identity-focus; details => { root.identity-details(); } focused => { root.focused(); } }
-            Rectangle { width: 1px; height: 24px; background: CallTokens.line; }
+            Rectangle { width: 1px; height: 24px; background: Theme.line; }
             InputMeter { width: 124px; height: 40px; available: root.input-available; level: root.input-level; threshold: root.vad-level; ptt: root.ptt-mode; }
-            Rectangle { width: 1px; height: 24px; background: CallTokens.line; }
+            Rectangle { width: 1px; height: 24px; background: Theme.line; }
             TalkStatus { min-width: 128px; height: 40px; horizontal-stretch: 1; ptt: root.ptt-mode; key-label: root.ptt-label; rebinding: root.rebinding; focus-epoch: root.mode-focus; status: root.status; sending: root.transmitting; change-mode => { root.mode-menu(); } bind-key => { root.rebind(); } cancel-bind => { root.cancel-rebind(); } focused => { root.focused(); } }
-            Rectangle { width: 1px; height: 24px; background: CallTokens.line; }
+            Rectangle { width: 1px; height: 24px; background: Theme.line; }
             CallActions { width: 260px; height: 40px; muted: root.muted; deafened: root.deafened; compact: false; focus-epoch: root.focus-epoch; settings-focus: root.settings-focus; mute => { root.toggle-mute(); } deafen => { root.toggle-deafen(); } settings => { root.settings(); } focused => { root.focused(); } }
         }
         if root.compact: VerticalLayout {
@@ -260,9 +259,9 @@ export component SelfDock inherits Rectangle {
                 height: 40px;
                 spacing: 6px;
                 SelfIdentity { preferred-width: 100px; height: 40px; min-width: 0; horizontal-stretch: 1; nick: root.nick; net-summary: root.net-summary; net-level: root.net-level; stone: root.identity-image; focus-epoch: root.identity-focus; details => { root.identity-details(); } focused => { root.focused(); } }
-                Rectangle { width: 1px; height: 24px; background: CallTokens.line; }
+                Rectangle { width: 1px; height: 24px; background: Theme.line; }
                 InputMeter { preferred-width: 110px; height: 40px; min-width: 0; horizontal-stretch: 1; available: root.input-available; level: root.input-level; threshold: root.vad-level; ptt: root.ptt-mode; }
-                Rectangle { width: 1px; height: 24px; background: CallTokens.line; }
+                Rectangle { width: 1px; height: 24px; background: Theme.line; }
                 TalkStatus { preferred-width: 140px; height: 40px; min-width: 0; horizontal-stretch: 1.2; ptt: root.ptt-mode; key-label: root.ptt-label; rebinding: root.rebinding; focus-epoch: root.mode-focus; status: root.status; sending: root.transmitting; change-mode => { root.mode-menu(); } bind-key => { root.rebind(); } cancel-bind => { root.cancel-rebind(); } focused => { root.focused(); } }
             }
             CallActions { height: 40px; muted: root.muted; deafened: root.deafened; compact: true; focus-epoch: root.focus-epoch; settings-focus: root.settings-focus; mute => { root.toggle-mute(); } deafen => { root.toggle-deafen(); } settings => { root.settings(); } focused => { root.focused(); } }

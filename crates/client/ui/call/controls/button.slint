@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { CallTokens } from "../tokens.slint";
+import { Theme } from "../../theme.slint";
 
 export component CallButton inherits Rectangle {
     in property <string> label;
@@ -18,8 +18,8 @@ export component CallButton inherits Rectangle {
     min-width: 0;
     border-radius: 6px;
     border-width: keyboard.has-focus ? 2px : 1px;
-    border-color: keyboard.has-focus ? CallTokens.warm : root.selected ? CallTokens.warm : root.quiet ? transparent : CallTokens.line;
-    background: root.selected && root.enabled ? CallTokens.channel-active : touch.has-hover && root.enabled ? CallTokens.hover : root.quiet ? transparent : CallTokens.raised;
+    border-color: keyboard.has-focus ? Theme.accent : root.selected ? Theme.accent : root.quiet ? transparent : Theme.line;
+    background: root.selected && root.enabled ? Theme.active-surface : touch.has-hover && root.enabled ? Theme.hover : root.quiet ? transparent : Theme.raised;
     accessible-role: button;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
@@ -50,14 +50,14 @@ export component CallButton inherits Rectangle {
                 width: 16px;
                 height: 16px;
                 y: (parent.height - self.height) / 2;
-                colorize: !root.tint-icon ? transparent : !root.enabled ? CallTokens.dim : root.danger ? CallTokens.danger : root.selected ? CallTokens.warm : CallTokens.text;
+                colorize: !root.tint-icon ? transparent : !root.enabled ? Theme.dim : root.danger ? Theme.danger : root.selected ? Theme.accent : Theme.text;
             }
         }
         if root.label != "": Text {
             text: root.label;
             min-width: 0;
-            color: !root.enabled ? CallTokens.dim : root.danger ? CallTokens.danger : CallTokens.text;
-            font-family: CallTokens.font;
+            color: !root.enabled ? Theme.dim : root.danger ? Theme.danger : Theme.text;
+            font-family: Theme.font;
             font-size: 13px;
             font-weight: root.selected ? 600 : 400;
             overflow: elide;
