@@ -322,8 +322,8 @@ fn run(instance_key: &str) -> Result<(), Failure> {
 
 /// 检查更新：开关、「去下载」，以及启动时查一次。
 fn wire_update(app: &App, state: &Arc<Mutex<State>>) {
-    app.global::<Updates>()
-        .set_current_version(env!("CARGO_PKG_VERSION").into());
+    let updates = app.global::<Updates>();
+    updates.set_current_version(env!("CARGO_PKG_VERSION").into());
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
@@ -343,12 +343,11 @@ fn wire_update(app: &App, state: &Arc<Mutex<State>>) {
     let url = Arc::new(Mutex::new((String::new(), String::new())));
     {
         let url = Arc::clone(&url);
-        app.global::<Updates>()
-            .on_open_release_page(move || open_in_browser(&url.lock().expect("url poisoned").0));
+        updates.on_open_release_page(move || open_in_browser(&url.lock().expect("url poisoned").0));
     }
     {
         let url = Arc::clone(&url);
-        app.global::<Updates>()
+        updates
             .on_download_installer(move || open_in_browser(&url.lock().expect("url poisoned").1));
     }
     let start: Rc<dyn Fn(bool)> = {
@@ -464,7 +463,7 @@ fn on_forwarded(app: &App, state: &Arc<Mutex<State>>, message: &str) {
         }
         // 点了另一个服务器的链接：离开这边，去那边。点链接这个动作本身就是
         // 「我要去那儿」，再问一句只是多一步。
-        app.invoke_leave();
+        app.global::<Call>().invoke_leave();
     }
     app.global::<HomeState>().invoke_join_link(link.into());
 }
@@ -584,23 +583,26 @@ const SCAN_PER_DEVICE: std::time::Duration = std::time::Duration::from_millis(12
 
 /// Translate view callbacks into portable commands; local focus remains in Slint.
 fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
+    let call = app.global::<Call>();
+    let audio = app.global::<Audio>();
     {
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.on_open_member(move |id| {
+        call.on_open_member(move |id| {
             let (Some(app), Some(client)) = (weak.upgrade(), current(&state)) else {
                 return;
             };
             if !client.roster().users.contains_key(&(id as u32)) {
                 return;
             }
-            let rows = app.get_rows();
+            let rows = app.global::<Call>().get_rows();
             let row = (0..rows.row_count())
                 .filter_map(|i| rows.row_data(i))
                 .find(|row| !row.is_channel && row.id == id);
             if let Some(row) = row {
-                app.set_member_data(row);
-                app.set_member_id(id);
+                let call = app.global::<Call>();
+                call.set_member_data(row);
+                call.set_member_id(id);
             }
         });
     }
@@ -609,7 +611,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let weak = app.as_weak();
-        app.on_campfire_resized(move |width, height| {
+        call.on_campfire_resized(move |width, height| {
             let scheduled = SCENE_RESIZE
                 .with(|pending| pending.borrow_mut().replace((width, height)).is_some());
             if scheduled {
@@ -627,14 +629,14 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let state = Arc::clone(state);
-        app.on_join_channel(move |id| {
+        call.on_join_channel(move |id| {
             dispatch_call(&state, CallCommand::JoinChannel { channel: id as u32 });
         });
     }
 
     {
         let state = Arc::clone(state);
-        app.on_create_channel(move |name| {
+        call.on_create_channel(move |name| {
             dispatch_call(
                 &state,
                 CallCommand::CreateChannel {
@@ -648,7 +650,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_set_user_volume(move |session, raw| {
+        call.on_set_user_volume(move |session, raw| {
             let Some(app) = weak.upgrade() else { return };
             let Some(CommandResult::VolumeChanged {
                 public_key,
@@ -677,14 +679,14 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let state = Arc::clone(state);
-        app.on_save_user_volumes(move || {
+        call.on_save_user_volumes(move || {
             state.lock().expect("state poisoned").persist_settings();
         });
     }
 
     {
         let state = Arc::clone(state);
-        app.on_rename_channel(move |id, name| {
+        call.on_rename_channel(move |id, name| {
             dispatch_call(
                 &state,
                 CallCommand::RenameChannel {
@@ -697,7 +699,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let state = Arc::clone(state);
-        app.on_kick_user(move |session| {
+        call.on_kick_user(move |session| {
             dispatch_call(
                 &state,
                 CallCommand::Kick {
@@ -710,7 +712,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let state = Arc::clone(state);
-        app.on_ban_user(move |session| {
+        call.on_ban_user(move |session| {
             dispatch_call(
                 &state,
                 CallCommand::Ban {
@@ -723,7 +725,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let state = Arc::clone(state);
-        app.on_set_role(move |session, index| {
+        call.on_set_role(move |session, index| {
             // 下拉框的序号 0..=3 对应协议里的 1..=4（0 是 Unspecified）。
             let role = protocol::control::Role::try_from(index + 1)
                 .unwrap_or(protocol::control::Role::Unspecified);
@@ -739,7 +741,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let state = Arc::clone(state);
-        app.on_unban(move |key| {
+        call.on_unban(move |key| {
             let Ok(key) = protocol::base32::decode(&key) else {
                 return;
             };
@@ -749,7 +751,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let state = Arc::clone(state);
-        app.on_delete_channel(move |id| {
+        call.on_delete_channel(move |id| {
             dispatch_call(&state, CallCommand::DeleteChannel { channel: id as u32 });
         });
     }
@@ -757,13 +759,13 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_send_text(move || {
+        call.on_send_text(move || {
             let Some(app) = weak.upgrade() else { return };
             if matches!(
                 dispatch_call(
                     &state,
                     CallCommand::SendText {
-                        body: app.get_draft().to_string()
+                        body: app.global::<Call>().get_draft().to_string()
                     }
                 ),
                 Some(
@@ -771,7 +773,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
                         | CommandResult::Ignored(client_runtime::call::IgnoreReason::EmptyText)
                 )
             ) {
-                app.set_draft(SharedString::new());
+                app.global::<Call>().set_draft(SharedString::new());
             }
         });
     }
@@ -779,7 +781,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.global::<Audio>().on_toggle_mute(move || {
+        audio.on_toggle_mute(move || {
             let Some(app) = weak.upgrade() else { return };
             dispatch_call(&state, CallCommand::ToggleMute);
             sync_audio(&app, &state);
@@ -789,7 +791,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.global::<Audio>().on_toggle_deafen(move || {
+        audio.on_toggle_deafen(move || {
             let Some(app) = weak.upgrade() else { return };
             dispatch_call(&state, CallCommand::ToggleDeafen);
             sync_audio(&app, &state);
@@ -799,7 +801,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_leave(move || {
+        call.on_leave(move || {
             {
                 let mut locked = state.lock().expect("state poisoned");
                 let reason = if locked.call.connection() == ConnectionState::Reconnecting {

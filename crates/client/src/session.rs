@@ -31,6 +31,8 @@ pub(crate) fn on_connected(
     nick: &str,
     server: join::Known,
 ) {
+    let session = app.global::<Session>();
+    let call = app.global::<Call>();
     let presented_at = std::time::Instant::now();
     ui_timing::mark_frame(ui_timing::FramePhase::CallEnter);
     app.invoke_reset_call_view();
@@ -39,7 +41,7 @@ pub(crate) fn on_connected(
         let roster = client.roster();
         roster.name_of(roster.me)
     };
-    app.global::<Session>().set_nick(if actual.is_empty() {
+    session.set_nick(if actual.is_empty() {
         nick.into()
     } else {
         actual.into()
@@ -63,7 +65,7 @@ pub(crate) fn on_connected(
         locked.recovery = client_runtime::health::CallHealth::default();
         locked.recovery_epoch = Some(std::time::Instant::now());
         locked.recovery_history.clear();
-        locked.settings.nick = app.global::<Session>().get_nick().to_string();
+        locked.settings.nick = session.get_nick().to_string();
         locked.settings.remember_server(
             &server.invite,
             &server.name,
@@ -75,7 +77,7 @@ pub(crate) fn on_connected(
         locked.pending = None;
     }
     // 频道树顶上那一行：加入页给的名字，没有就是地址。
-    app.set_server_name(server.title().into());
+    call.set_server_name(server.title().into());
     // 首页收拾干净，离开频道回来时是它平常的样子。
     let home = app.global::<HomeState>();
     home.set_home_mode(0);
@@ -85,7 +87,7 @@ pub(crate) fn on_connected(
     home.set_join_code("".into());
     clear_join_error(app);
     refresh_home(app, state);
-    app.set_member_id(-1);
+    call.set_member_id(-1);
     if let Some(runtime) = current_runtime(state) {
         runtime.set_self_state(false, false);
         runtime.set_transmitting(false);
@@ -101,8 +103,8 @@ pub(crate) fn on_connected(
 
 /// 手动生成快照；不包含邀请凭据、身份密钥或聊天内容。
 pub(crate) fn diagnostics(app: &App, state: &Arc<Mutex<State>>) -> String {
-    let locked = state.lock().expect("state poisoned");
     let audio = app.global::<Audio>();
+    let locked = state.lock().expect("state poisoned");
     let output = audio
         .get_render_devices()
         .row_data(audio.get_render_index().max(0) as usize)
@@ -193,8 +195,8 @@ pub(crate) fn diagnostics(app: &App, state: &Arc<Mutex<State>>) -> String {
         "语音提示：{} {}
 连接提示：{} {}
 ",
-        app.global::<Audio>().get_voice_error(),
-        app.get_voice_notice(),
+        audio.get_voice_error(),
+        app.global::<Call>().get_voice_notice(),
         home.get_error_headline(),
         home.get_error_advice()
     ));
@@ -470,7 +472,7 @@ pub(crate) fn pump_events(
                         if !actual.is_empty() {
                             app.global::<Session>().set_nick(actual.into());
                         }
-                        app.set_member_id(-1);
+                        app.global::<Call>().set_member_id(-1);
                         if let Some(runtime) = current_runtime(&state) {
                             runtime.clear_volumes();
                         }

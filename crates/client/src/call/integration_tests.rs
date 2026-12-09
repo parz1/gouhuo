@@ -34,7 +34,7 @@ use slint::{
 use voice_types::{TransmitMode, VoiceStats};
 
 use super::SlintAdapter;
-use crate::{App, Audio, HomeState, Row, Seat, SeatGeometry, Session};
+use crate::{App, Audio, Call, HomeState, Row, Seat, SeatGeometry, Session};
 
 struct TestPlatform(Rc<MinimalSoftwareWindow>);
 
@@ -202,7 +202,8 @@ fn apply(app: &App, view: &CallViewModel, image: &slint::Image) {
 }
 
 fn row(app: &App, channel: bool, id: i32) -> Row {
-    app.get_rows()
+    app.global::<Call>()
+        .get_rows()
         .iter()
         .find(|row| row.is_channel == channel && row.id == id)
         .expect("the typed channel/session row must exist")
@@ -248,21 +249,24 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     slint::platform::set_platform(Box::new(TestPlatform(window.clone()))).unwrap();
     let app = App::new().unwrap();
     let weak = app.as_weak();
-    app.on_campfire_resized(move |width, height| {
-        let geometry: Vec<_> = crate::campfire::seat_geometry((width, height))
-            .into_iter()
-            .map(|(x, y, size, up)| SeatGeometry { x, y, size, up })
-            .collect();
-        weak.unwrap()
-            .set_scene_geometry(ModelRc::new(VecModel::from(geometry)));
-    });
+    app.global::<Call>()
+        .on_campfire_resized(move |width, height| {
+            let geometry: Vec<_> = crate::campfire::seat_geometry((width, height))
+                .into_iter()
+                .map(|(x, y, size, up)| SeatGeometry { x, y, size, up })
+                .collect();
+            weak.unwrap()
+                .global::<Call>()
+                .set_scene_geometry(ModelRc::new(VecModel::from(geometry)));
+        });
     let opened = Rc::new(Cell::new(0));
     let counter = opened.clone();
     let weak = app.as_weak();
-    app.on_open_member(move |id| {
+    app.global::<Call>().on_open_member(move |id| {
         let app = weak.unwrap();
-        app.set_member_data(row(&app, false, id));
-        app.set_member_id(id);
+        let call = app.global::<Call>();
+        call.set_member_data(row(&app, false, id));
+        call.set_member_id(id);
         counter.set(counter.get() + 1);
     });
 
@@ -276,36 +280,51 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     app.global::<Audio>().set_ptt_mode(false);
     apply(&app, &project(&state, &snapshot, &roster, &volumes), &image);
     assert!(app.global::<Session>().get_connected() && app.global::<Audio>().get_transmitting());
-    assert_eq!(app.get_self_status(), SelfStatus::Sending.label());
+    assert_eq!(
+        app.global::<Call>().get_self_status(),
+        SelfStatus::Sending.label()
+    );
     assert!(
         app.global::<Audio>().get_input_available() && app.global::<Audio>().get_render_available()
     );
     assert!((app.global::<Audio>().get_input_level() - 0.7).abs() < f32::EPSILON);
-    assert!(app.global::<Audio>().get_ptt_mode() && app.get_udp_ok());
+    assert!(app.global::<Audio>().get_ptt_mode() && app.global::<Call>().get_udp_ok());
     assert_eq!(
         app.global::<Audio>().get_capture_in_use(),
         "Test microphone"
     );
     assert!(app.global::<Audio>().get_capture_is_virtual());
-    assert_eq!(app.get_channel_count(), 3);
+    assert_eq!(app.global::<Call>().get_channel_count(), 3);
     assert_eq!(row(&app, true, 7).count, 3);
     assert_eq!(row(&app, true, 8).count, 1);
     assert!(row(&app, true, 7).is_current && !row(&app, true, 8).is_current);
     assert!(row(&app, false, 7).is_me && row(&app, false, 7).speaking);
     assert!(row(&app, false, 8).speaking && row(&app, false, 9).speaking);
     assert_eq!(row(&app, false, 8).name, row(&app, false, 9).name);
-    assert!(app.get_seats().row_data(0).unwrap().speaking);
-    assert!(app.get_seats().row_data(1).unwrap().speaking);
-    assert!(app.get_waiting_talking());
+    assert!(
+        app.global::<Call>()
+            .get_seats()
+            .row_data(0)
+            .unwrap()
+            .speaking
+    );
+    assert!(
+        app.global::<Call>()
+            .get_seats()
+            .row_data(1)
+            .unwrap()
+            .speaking
+    );
+    assert!(app.global::<Call>().get_waiting_talking());
 
     // Only the in-memory software window is marked visible so actual delegates
     // are instantiated; no native backend or event loop is entered.
     app.show().unwrap();
     window.set_size(slint::LogicalSize::new(760.0, 520.0));
     settle(&window);
-    let rows = app.get_rows();
-    let seats = app.get_seats();
-    let waiting = app.get_waiting();
+    let rows = app.global::<Call>().get_rows();
+    let seats = app.global::<Call>().get_seats();
+    let waiting = app.global::<Call>().get_waiting();
     let row_events = observe(&rows);
     let seat_events = observe(&seats);
     let waiting_events = observe(&waiting);
@@ -316,27 +335,34 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     apply(&app, &project(&state, &snapshot, &roster, &volumes), &image);
     assert!(app.global::<Audio>().get_self_muted() && app.global::<Audio>().get_input_available());
     assert!(!app.global::<Audio>().get_transmitting());
-    assert_eq!(app.get_self_status(), SelfStatus::Muted.label());
+    assert_eq!(
+        app.global::<Call>().get_self_status(),
+        SelfStatus::Muted.label()
+    );
     assert!(row(&app, false, 7).muted && !row(&app, false, 7).speaking);
     let me = seats.row_data(0).unwrap();
     assert!(me.muted && !me.speaking && !me.deafened);
     assert!(seats.row_data(1).unwrap().speaking);
-    assert_eq!(rows, app.get_rows());
-    assert_eq!(seats, app.get_seats());
+    assert_eq!(rows, app.global::<Call>().get_rows());
+    assert_eq!(seats, app.global::<Call>().get_seats());
 
     // Give the real remote StoneSeat delegate focus, then close its menu.
     settle(&window);
-    let geometry = app.get_scene_geometry().row_data(1).unwrap();
+    let geometry = app
+        .global::<Call>()
+        .get_scene_geometry()
+        .row_data(1)
+        .unwrap();
     click(&app, 209.0 + geometry.x, 49.0 + geometry.y);
     settle(&window);
     assert_eq!(
-        app.get_member_id(),
+        app.global::<Call>().get_member_id(),
         8,
         "session 8 must not select channel 8"
     );
     key(&app, slint::platform::Key::Escape);
     settle(&window);
-    assert_eq!(app.get_member_id(), -1);
+    assert_eq!(app.global::<Call>().get_member_id(), -1);
     let opens_before_volume = opened.get();
     row_events.clear();
     seat_events.clear();
@@ -345,9 +371,9 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     volumes.insert(protocol::base32::encode(&roster.users[&8].public_key), 234);
     volumes.insert(protocol::base32::encode(&roster.users[&9].public_key), 0);
     apply(&app, &project(&state, &snapshot, &roster, &volumes), &image);
-    assert_eq!(rows, app.get_rows());
-    assert_eq!(seats, app.get_seats());
-    assert_eq!(waiting, app.get_waiting());
+    assert_eq!(rows, app.global::<Call>().get_rows());
+    assert_eq!(seats, app.global::<Call>().get_seats());
+    assert_eq!(waiting, app.global::<Call>().get_waiting());
     assert_eq!(row(&app, false, 8).volume, 234);
     assert_eq!(seats.row_data(1).unwrap().volume, 234);
     assert_eq!(waiting.row_data(0).unwrap().volume, 0);
@@ -369,10 +395,10 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
         opens_before_volume + 1,
         "focused seat delegate must survive volume updates"
     );
-    assert_eq!(app.get_member_id(), 8);
-    assert_eq!(app.get_member_data().volume, 234);
-    assert_eq!(app.get_member_data().id, 8);
-    assert!(!app.get_member_data().is_channel);
+    assert_eq!(app.global::<Call>().get_member_id(), 8);
+    assert_eq!(app.global::<Call>().get_member_data().volume, 234);
+    assert_eq!(app.global::<Call>().get_member_data().id, 8);
+    assert!(!app.global::<Call>().get_member_data().is_channel);
 
     // The frequent audio path shares the same rules and refreshes an open menu.
     let stats = snapshot.voice.as_mut().unwrap();
@@ -382,32 +408,32 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     SlintAdapter::apply_audio(&app, &audio);
     SlintAdapter::apply_activity(&app, &audio);
     assert!(!row(&app, false, 8).speaking && !seats.row_data(1).unwrap().speaking);
-    assert!(!app.get_member_data().speaking);
-    assert!(waiting.row_data(0).unwrap().speaking && app.get_waiting_talking());
+    assert!(!app.global::<Call>().get_member_data().speaking);
+    assert!(waiting.row_data(0).unwrap().speaking && app.global::<Call>().get_waiting_talking());
     key(&app, slint::platform::Key::Escape);
 
     // A stable chat ModelRc still needs count changes to mark open chat as read.
-    let chat = app.get_chat();
+    let chat = app.global::<Call>().get_chat();
     // At 760px, the header has 12px right padding and a 172px action group.
     let chat_x = 760.0 - 12.0 - 172.0 + 30.0;
     click(&app, chat_x, 28.0);
     settle(&window);
-    assert!(app.get_chat_open());
-    assert_eq!(app.get_chat_seen(), 1);
+    assert!(app.global::<Call>().get_chat_open());
+    assert_eq!(app.global::<Call>().get_chat_seen(), 1);
     roster.push_chat(chat_line("第二条", 2_000));
     apply(&app, &project(&state, &snapshot, &roster, &volumes), &image);
     settle(&window);
-    assert_eq!(chat, app.get_chat());
-    assert_eq!(app.get_chat_seen(), 2);
+    assert_eq!(chat, app.global::<Call>().get_chat());
+    assert_eq!(app.global::<Call>().get_chat_seen(), 2);
     click(&app, chat_x, 28.0);
-    assert!(!app.get_chat_open());
+    assert!(!app.global::<Call>().get_chat_open());
     roster.push_chat(chat_line("第三条", 3_000));
     apply(&app, &project(&state, &snapshot, &roster, &volumes), &image);
     settle(&window);
-    assert_eq!(chat, app.get_chat());
-    assert_eq!(app.get_chat().row_count(), 3);
+    assert_eq!(chat, app.global::<Call>().get_chat());
+    assert_eq!(app.global::<Call>().get_chat().row_count(), 3);
     assert_eq!(
-        app.get_chat_seen(),
+        app.global::<Call>().get_chat_seen(),
         2,
         "closed chat must retain its unread message"
     );
@@ -415,14 +441,15 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     // Read counts, draft text and overlays cannot cross an explicit call.
     // The first message on a new server must be unread even after reading
     // several messages on the previous server.
-    app.set_draft("previous server draft".into());
-    app.set_tree_open(true);
-    app.set_diagnostics_open(true);
+    let call = app.global::<Call>();
+    call.set_draft("previous server draft".into());
+    call.set_tree_open(true);
+    call.set_diagnostics_open(true);
     app.invoke_reset_call_view();
-    assert_eq!(app.get_chat_seen(), 0);
-    assert!(app.get_draft().is_empty());
-    assert!(!app.get_chat_open() && !app.get_tree_open() && !app.get_diagnostics_open());
-    assert_eq!(app.get_member_id(), -1);
+    assert_eq!(call.get_chat_seen(), 0);
+    assert!(call.get_draft().is_empty());
+    assert!(!call.get_chat_open() && !call.get_tree_open() && !call.get_diagnostics_open());
+    assert_eq!(call.get_member_id(), -1);
     let mut next_roster = roster.clone();
     next_roster.chat.clear();
     apply(
@@ -438,8 +465,8 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
         &image,
     );
     settle(&window);
-    assert_eq!(app.get_chat_seen(), 0);
-    assert_eq!(app.get_chat().row_count(), 1);
+    assert_eq!(call.get_chat_seen(), 0);
+    assert_eq!(call.get_chat().row_count(), 1);
 
     // Reconnect deliberately receives the previous session's stale snapshot.
     // Both full refresh and the poll path must extinguish every activity marker.
@@ -458,15 +485,33 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
         !app.global::<Audio>().get_transmitting() && !app.global::<Audio>().get_input_available()
     );
     assert_eq!(app.global::<Audio>().get_input_level(), 0.0);
-    assert!(!app.get_udp_ok() && !app.get_udp_failed());
-    assert_eq!(app.get_self_status(), SelfStatus::Reconnecting.label());
-    assert_eq!(app.get_recovery_message(), recovering.audio.reconnecting);
-    assert!(app.get_recovery_message().contains("第 3 次"));
-    assert!(app.get_recovery_message().ends_with("控制连接中断"));
-    assert!(app.get_rows().iter().all(|row| !row.speaking));
-    assert!(app.get_seats().iter().all(|seat| !seat.speaking));
-    assert!(app.get_waiting().iter().all(|seat| !seat.speaking));
-    assert!(!app.get_waiting_talking());
+    assert!(!call.get_udp_ok() && !call.get_udp_failed());
+    assert_eq!(call.get_self_status(), SelfStatus::Reconnecting.label());
+    assert_eq!(call.get_recovery_message(), recovering.audio.reconnecting);
+    assert!(app
+        .global::<Call>()
+        .get_recovery_message()
+        .contains("第 3 次"));
+    assert!(app
+        .global::<Call>()
+        .get_recovery_message()
+        .ends_with("控制连接中断"));
+    assert!(app
+        .global::<Call>()
+        .get_rows()
+        .iter()
+        .all(|row| !row.speaking));
+    assert!(app
+        .global::<Call>()
+        .get_seats()
+        .iter()
+        .all(|seat| !seat.speaking));
+    assert!(app
+        .global::<Call>()
+        .get_waiting()
+        .iter()
+        .all(|seat| !seat.speaking));
+    assert!(!call.get_waiting_talking());
 
     // Offline microphone readings remain useful, but cannot indicate sending.
     // Mode and monitoring are snapshot facts, regardless of stale GUI values.
@@ -496,8 +541,8 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     assert!(app.global::<Audio>().get_input_available() && app.global::<Audio>().get_monitoring());
     assert_eq!(app.global::<Audio>().get_input_level(), 0.5);
     assert!(!app.global::<Audio>().get_ptt_mode());
-    assert_eq!(app.get_self_status(), SelfStatus::Offline.label());
-    assert!(app.get_recovery_message().is_empty());
+    assert_eq!(call.get_self_status(), SelfStatus::Offline.label());
+    assert!(call.get_recovery_message().is_empty());
     snapshot.intent.mode = TransmitMode::PushToTalk;
     SlintAdapter::apply_audio(
         &app,
@@ -511,7 +556,7 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
     // Exercise channel management through real delegates and popup menus.
     app.global::<Session>().set_connected(false);
     settle(&window);
-    app.set_rows(ModelRc::new(VecModel::from(vec![
+    call.set_rows(ModelRc::new(VecModel::from(vec![
         Row {
             is_channel: true,
             id: 71,
@@ -530,18 +575,18 @@ fn portable_call_state_reaches_actual_slint_models_and_preserves_delegates() {
         },
     ])));
     app.global::<Session>().set_connected(true);
-    app.set_recovery_message("".into());
+    call.set_recovery_message("".into());
     window.set_size(slint::LogicalSize::new(760.0, 520.0));
     settle(&window);
     let joined = Rc::new(Cell::new(0));
     let target = joined.clone();
-    app.on_join_channel(move |id| target.set(id));
+    call.on_join_channel(move |id| target.set(id));
     let renamed = Rc::new(RefCell::new(Vec::new()));
     let result = renamed.clone();
-    app.on_rename_channel(move |id, name| result.borrow_mut().push((id, name.to_string())));
+    call.on_rename_channel(move |id, name| result.borrow_mut().push((id, name.to_string())));
     let deleted = Rc::new(Cell::new(0));
     let target = deleted.clone();
-    app.on_delete_channel(move |id| target.set(id));
+    call.on_delete_channel(move |id| target.set(id));
 
     let position = slint::LogicalPosition::new(40.0, 108.0);
     app.window()

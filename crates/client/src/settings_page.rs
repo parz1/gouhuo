@@ -12,18 +12,23 @@ pub(crate) const PTT_POLL: std::time::Duration = std::time::Duration::from_milli
 
 /// 设置面板：切换说话方式、绑按住说话的键、试听麦克风、选设备。
 pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Option<Rc<Hotkeys>>) {
+    let history = app.global::<History>();
+    let call = app.global::<Call>();
+    let audio = app.global::<Audio>();
+    let prefs = app.global::<Prefs>();
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_set_diagnostic_recording(move |enabled| {
+        call.on_set_diagnostic_recording(move |enabled| {
             state
                 .lock()
                 .expect("state poisoned")
                 .diagnostic_log
                 .set_enabled(enabled);
             if let Some(app) = weak.upgrade() {
-                app.set_diagnostic_recording(enabled);
-                app.set_diagnostic_export_status(
+                let call = app.global::<Call>();
+                call.set_diagnostic_recording(enabled);
+                call.set_diagnostic_export_status(
                     if enabled {
                         "时间线正在记录；可直接导出最近的故障经过。"
                     } else {
@@ -37,7 +42,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_export_diagnostics(move || {
+        call.on_export_diagnostics(move || {
             let report = state
                 .lock()
                 .expect("state poisoned")
@@ -50,7 +55,8 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
                     Err(error) => format!("导出失败：{error}"),
                 };
                 let _ = weak.upgrade_in_event_loop(move |app| {
-                    app.set_diagnostic_export_status(status.into())
+                    app.global::<Call>()
+                        .set_diagnostic_export_status(status.into())
                 });
             });
         });
@@ -58,7 +64,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.global::<Audio>().on_retry_voice(move || {
+        audio.on_retry_voice(move || {
             if let Some(app) = weak.upgrade() {
                 load_devices(&app, &state);
                 restart_voice(&app, &state);
@@ -68,17 +74,18 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_show_diagnostics(move || {
+        call.on_show_diagnostics(move || {
             if let Some(app) = weak.upgrade() {
-                app.set_diagnostics(diagnostics(&app, &state).into());
-                app.set_diagnostics_open(true);
+                let call = app.global::<Call>();
+                call.set_diagnostics(diagnostics(&app, &state).into());
+                call.set_diagnostics_open(true);
             }
         });
     }
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.global::<Prefs>().on_set_cue_sounds(move |on| {
+        prefs.on_set_cue_sounds(move |on| {
             let mut locked = state.lock().expect("state poisoned");
             locked.settings.cue_sounds = on;
             locked.persist_settings();
@@ -91,7 +98,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.global::<Prefs>().on_set_announce_names(move |on| {
+        prefs.on_set_announce_names(move |on| {
             let mut locked = state.lock().expect("state poisoned");
             locked.settings.announce_names = on;
             locked.persist_settings();
@@ -103,7 +110,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
 
     {
         let state = Arc::clone(state);
-        app.global::<Prefs>().on_set_cue_volume(move |level| {
+        prefs.on_set_cue_volume(move |level| {
             state.lock().expect("state poisoned").settings.cue_volume =
                 (level.clamp(0.0, 1.0) * 100.0).round() as u32;
         });
@@ -111,7 +118,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
 
     {
         let state = Arc::clone(state);
-        app.global::<Prefs>().on_save_cue_volume(move || {
+        prefs.on_save_cue_volume(move || {
             state.lock().expect("state poisoned").persist_settings();
         });
     }
@@ -119,7 +126,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.global::<Prefs>().on_preview_cues(move || {
+        prefs.on_preview_cues(move || {
             let nick = weak
                 .upgrade()
                 .map(|app| app.global::<Session>().get_nick().to_string())
@@ -131,7 +138,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.global::<Audio>().on_pick_capture(move |index| {
+        audio.on_pick_capture(move |index| {
             let Some(app) = weak.upgrade() else { return };
             {
                 let mut locked = state.lock().expect("state poisoned");
@@ -149,7 +156,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
         // 从检测结果里点一行：直接按设备 id 选，不经过下拉框的序号。
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.global::<Audio>().on_pick_capture_id(move |id| {
+        audio.on_pick_capture_id(move |id| {
             let Some(app) = weak.upgrade() else { return };
             let id = id.to_string();
             {
@@ -175,7 +182,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.global::<Audio>().on_pick_render(move |index| {
+        audio.on_pick_render(move |index| {
             let Some(app) = weak.upgrade() else { return };
             {
                 let mut locked = state.lock().expect("state poisoned");
@@ -192,7 +199,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.global::<Audio>().on_toggle_monitor(move || {
+        audio.on_toggle_monitor(move || {
             let Some(app) = weak.upgrade() else { return };
             let Some(runtime) = current_runtime(&state) else {
                 return;
@@ -206,7 +213,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.global::<Audio>().on_set_vad(move |level| {
+        audio.on_set_vad(move |level| {
             let mode = {
                 let mut locked = state.lock().expect("state poisoned");
                 locked.settings.vad_threshold_db = level_to_db(level);
@@ -225,7 +232,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.global::<History>().on_refresh(move || {
+        history.on_refresh(move || {
             if let Some(app) = weak.upgrade() {
                 refresh_history(&app, &state);
             }
@@ -240,9 +247,9 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
             }
         };
         if clear {
-            app.global::<History>().on_clear(action);
+            history.on_clear(action);
         } else {
-            app.global::<History>().on_export(action);
+            history.on_export(action);
         }
     }
     {
@@ -284,7 +291,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.global::<Audio>().on_set_ptt_mode(move |ptt| {
+        audio.on_set_ptt_mode(move |ptt| {
             let Some(app) = weak.upgrade() else { return };
             let mode = {
                 let mut locked = state.lock().expect("state poisoned");
@@ -307,7 +314,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
     {
         let hotkeys = hotkeys.clone();
         let weak = app.as_weak();
-        app.global::<Audio>().on_rebind_ptt(move || {
+        audio.on_rebind_ptt(move || {
             let (Some(app), Some(hotkeys)) = (weak.upgrade(), hotkeys.as_ref()) else {
                 return;
             };
@@ -318,7 +325,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
 
     {
         let weak = app.as_weak();
-        app.global::<Audio>().on_cancel_rebind(move || {
+        audio.on_cancel_rebind(move || {
             let Some(app) = weak.upgrade() else { return };
             if let Some(hotkeys) = &hotkeys {
                 hotkeys.cancel_capture();
@@ -376,9 +383,9 @@ pub(crate) fn transmit_mode(settings: &Settings) -> TransmitMode {
 }
 
 pub(crate) fn refresh_history(app: &App, state: &Mutex<State>) {
+    let history = app.global::<History>();
     let handle = state.lock().expect("state poisoned").history.clone();
     let Some(handle) = handle else {
-        let history = app.global::<History>();
         history.set_available(false);
         history.set_summary("连接历史暂不可用".into());
         history.set_report("无法启动历史记录线程，通话仍可继续。".into());
@@ -386,7 +393,6 @@ pub(crate) fn refresh_history(app: &App, state: &Mutex<State>) {
     };
     let version = handle.view_version();
     let view = history_view::project(&handle.snapshot());
-    let history = app.global::<History>();
     history.set_available(true);
     history.set_summary(view.summary.into());
     history.set_report(view.report.into());
@@ -395,6 +401,7 @@ pub(crate) fn refresh_history(app: &App, state: &Mutex<State>) {
 }
 
 pub(crate) fn begin_history_operation(app: &App, state: &Mutex<State>, clear: bool) {
+    let history = app.global::<History>();
     let mut locked = state.lock().expect("state poisoned");
     if locked.history_operation.is_some() {
         return;
@@ -408,7 +415,6 @@ pub(crate) fn begin_history_operation(app: &App, state: &Mutex<State>, clear: bo
     });
     if let Some(reply) = reply {
         locked.history_operation = Some(reply);
-        let history = app.global::<History>();
         history.set_busy(true);
         history.set_status(
             if clear {
@@ -419,8 +425,7 @@ pub(crate) fn begin_history_operation(app: &App, state: &Mutex<State>, clear: bo
             .into(),
         );
     } else {
-        app.global::<History>()
-            .set_status("操作未排入队列，请稍后再试。".into());
+        history.set_status("操作未排入队列，请稍后再试。".into());
     }
 }
 

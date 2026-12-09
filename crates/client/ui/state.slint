@@ -8,6 +8,9 @@
 //
 // 每个 global 只放一个页面或一个领域的东西；跨页面共用的放 Session。
 
+import { Row, ChatRow } from "call/types.slint";
+import { Seat, SeatGeometry } from "campfire.slint";
+
 /// 首页下面那一排里的一个服务器。
 export struct ServerRow {
     /// 在存下来的服务器里排第几。点它、移除它的时候原样传回去。
@@ -242,4 +245,98 @@ export global Audio {
     in property <string> voice-error;
     in property <string> processor-warning;
     callback retry-voice();
+}
+
+/// 封禁名单里的一条。
+export struct BanRow {
+    name: string,
+    /// 什么时候、谁封的、为什么，拼好的一行。
+    detail: string,
+    /// 公钥的 base32。解封时原样传回去。
+    key: string,
+}
+
+/// 在频道里的那一屏：谁在、谁在说、聊天、诊断，以及这一屏自己的开合状态。
+/// 离开频道时 App 的 reset-call-view 把开合状态归零，别把上一个服务器的
+/// 草稿和已读位置带进下一个。
+export global Call {
+    /// 频道树顶上那一行：加入页给的名字，没有就是地址。
+    in property <string> server-name: "篝火";
+    /// 我所在的频道叫什么，篝火上面那一栏显示。
+    in property <string> channel-name;
+    in property <int> channel-count;
+    in property <[Row]> rows;
+    in property <[ChatRow]> chat;
+    /// 篝火：固定 8 条，第 n 条是 n 号座位。见 campfire.slint。
+    in property <[Seat]> seats;
+    /// 座位满了之后来的人。
+    in property <[Seat]> waiting;
+    in property <bool> waiting-talking: false;
+    in property <[SeatGeometry]> scene-geometry;
+    /// 篝火的像素底图，Rust 那边按画面大小画好。
+    in property <image> campfire-backdrop;
+    /// 篝火画面大小变了，要重画底图和石头。
+    callback campfire-resized(length, length);
+
+    // ---- 我 ----
+    in property <string> self-status;
+    /// 自己的网络状况，底栏身份块上那几个字。
+    in property <string> self-net-summary;
+    in property <int> self-net-level;
+    /// 我能不能建频道（访客不能）。决定显不显示列表底部那一行。
+    in property <bool> can-create-channel: false;
+    /// 我是不是管理员。决定显不显示封禁名单。
+    in property <bool> is-admin: false;
+    in property <[BanRow]> bans;
+    /// 参数是公钥的 base32，见 BanRow.key。
+    callback unban(string);
+
+    // ---- 通路 ----
+    /// Rust view-model projection; CallPage only renders this summary.
+    in property <string> recovery-message;
+    // UDP 通不通。不通的时候要让用户看见，而不是让他纳闷为什么没声音。
+    in property <bool> tcp-voice;
+    in property <bool> udp-ok: false;
+    in property <bool> udp-failed: false;
+    in property <string> quality-warning;
+    in property <string> voice-notice;
+    in property <string> diagnostics;
+    in-out property <bool> diagnostic-recording: true;
+    in property <string> diagnostic-export-status;
+    callback set-diagnostic-recording(bool);
+    callback export-diagnostics();
+    callback show-diagnostics();
+
+    // ---- 成员 ----
+    in-out property <int> member-id: -1;
+    in property <Row> member-data;
+    callback open-member(int);
+    callback join-channel(int);
+    /// 建频道。参数是频道名，界面这边已经 trim 过并挡掉了空串。
+    callback create-channel(string);
+    callback delete-channel(int);
+    callback rename-channel(int, string);
+    /// 单独调某个人的音量：(会话 id, 滑条上的原始值)。取整和吸附在 Rust 那边做。
+    callback set-user-volume(int, float);
+    /// 拖完了，存盘。拖动过程中不存 —— 一次拖动会触发几十次 changed。
+    callback save-user-volumes();
+    callback kick-user(int);
+    callback ban-user(int);
+    /// (会话 id, 角色在下拉框里的序号：0 访客 1 成员 2 频道管理 3 管理员)
+    callback set-role(int, int);
+    callback leave();
+
+    // ---- 这一屏的开合，纯界面状态 ----
+    /// 窄窗口时：现在显示的是不是频道树。
+    in-out property <bool> tree-open: false;
+    /// 右边显示文字聊天还是篝火。
+    in-out property <bool> chat-open: false;
+    in-out property <bool> diagnostics-open: false;
+    in-out property <string> draft;
+    callback send-text();
+    /// 上次看聊天时有几条，用来判断有没有没看过的。
+    ///
+    /// 按条数比，所以聊天记录攒满（client-core 的 MAX_CHAT_LINES）以后
+    /// 新消息就不提示了。一次开黑攒不到两百条，先这样。
+    in-out property <int> chat-seen: 0;
 }

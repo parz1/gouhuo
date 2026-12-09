@@ -323,6 +323,7 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
 
 /// 认一下地址框里的东西，把结果写到框下面那行字上。认得出来返回 `true`。
 pub(crate) fn check_address(app: &App, state: &Arc<Mutex<State>>, text: &str) -> bool {
+    let home = app.global::<HomeState>();
     let saved = state
         .lock()
         .expect("state poisoned")
@@ -330,15 +331,14 @@ pub(crate) fn check_address(app: &App, state: &Arc<Mutex<State>>, text: &str) ->
         .servers
         .clone();
     let described = join::describe(text, &saved);
-    app.global::<HomeState>()
-        .set_address_bad(described.is_err());
+    home.set_address_bad(described.is_err());
     match described {
         Ok(hint) => {
-            app.global::<HomeState>().set_address_hint(hint.into());
+            home.set_address_hint(hint.into());
             true
         }
         Err(problem) => {
-            app.global::<HomeState>().set_address_hint(problem.into());
+            home.set_address_hint(problem.into());
             false
         }
     }
@@ -476,6 +476,7 @@ pub(crate) fn finish_join(
     outcome: join::Outcome,
     nick: &str,
 ) {
+    let home = app.global::<HomeState>();
     if state.lock().expect("state poisoned").join_generation != generation {
         // 用户已经取消了。要是偏偏连上了，得把它断掉 ——
         // 不然服务器上会多出一个谁也看不见、还开着麦的「我」。
@@ -486,7 +487,7 @@ pub(crate) fn finish_join(
     }
     state.lock().expect("state poisoned").call.offline();
     sync_audio(app, state);
-    app.global::<HomeState>().set_connect_stage("".into());
+    home.set_connect_stage("".into());
 
     match outcome {
         join::Outcome::Joined {
@@ -501,7 +502,6 @@ pub(crate) fn finish_join(
                 None,
                 None,
             );
-            let home = app.global::<HomeState>();
             home.set_trust_fingerprint(server.invite.cert.to_grouped_hex().into());
             home.set_home_mode(3);
             let mut locked = state.lock().expect("state poisoned");
@@ -517,7 +517,6 @@ pub(crate) fn finish_join(
                 None,
                 None,
             );
-            let home = app.global::<HomeState>();
             home.set_join_code("".into());
             home.set_code_rejected(rejected);
             home.set_home_mode(2);
@@ -532,7 +531,6 @@ pub(crate) fn finish_join(
                 None,
                 None,
             );
-            let home = app.global::<HomeState>();
             home.set_error_headline(failure.headline.into());
             home.set_error_advice(failure.advice.into());
             home.set_error_can_reverify(failure.certificate_changed);

@@ -6,25 +6,26 @@ use client_runtime::call::{AudioViewModel, CallViewModel, RowView};
 use client_runtime::self_state::ConnectionState;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::{App, Audio, BanRow, ChatRow, HomeState, Row, Seat, Session};
+use crate::{App, Audio, BanRow, Call, ChatRow, HomeState, Row, Seat, Session};
 
 pub struct SlintAdapter;
 
 impl SlintAdapter {
     pub fn apply_audio(app: &App, view: &AudioViewModel) {
+        let call = app.global::<Call>();
+        let session = app.global::<Session>();
         let state = &view.self_state;
-        app.global::<Session>().set_connected(matches!(
+        session.set_connected(matches!(
             view.connection,
             ConnectionState::Connected | ConnectionState::Reconnecting
         ));
         app.global::<HomeState>()
             .set_connecting(view.connection == ConnectionState::Connecting);
-        app.global::<Session>()
-            .set_reconnecting(view.reconnecting.clone().into());
+        session.set_reconnecting(view.reconnecting.clone().into());
         let audio = app.global::<Audio>();
         audio.set_self_muted(view.self_muted);
         audio.set_self_deafened(state.deafened);
-        app.set_self_status(state.status_label().into());
+        call.set_self_status(state.status_label().into());
         let audio = audio;
         audio.set_input_available(state.input_available);
         audio.set_render_available(view.render_available);
@@ -34,25 +35,26 @@ impl SlintAdapter {
         audio.set_ptt_mode(state.ptt_mode);
         audio.set_voice_error(view.voice_error.clone().into());
         audio.set_processor_warning(view.processor_warning.clone().into());
-        app.set_quality_warning(view.quality_warning.clone().into());
-        app.set_voice_notice(view.voice_notice.clone().into());
-        app.set_recovery_message(view.recovery_message.clone().into());
-        app.set_udp_ok(view.udp_ok);
-        app.set_tcp_voice(view.tcp_active);
-        app.set_udp_failed(view.udp_failed);
+        call.set_quality_warning(view.quality_warning.clone().into());
+        call.set_voice_notice(view.voice_notice.clone().into());
+        call.set_recovery_message(view.recovery_message.clone().into());
+        call.set_udp_ok(view.udp_ok);
+        call.set_tcp_voice(view.tcp_active);
+        call.set_udp_failed(view.udp_failed);
         let audio = audio;
         audio.set_capture_in_use(view.capture.name.clone().into());
         audio.set_capture_is_virtual(view.capture.is_virtual);
     }
 
     pub fn apply_call(app: &App, view: &CallViewModel) {
+        let call = app.global::<Call>();
         Self::apply_audio(app, &view.audio);
         let rows: Vec<_> = view.rows.iter().map(row).collect();
-        app.set_rows(reconcile(app.get_rows(), rows, |row| {
+        call.set_rows(reconcile(call.get_rows(), rows, |row| {
             (row.is_channel, row.id)
         }));
-        app.set_chat(reconcile(
-            app.get_chat(),
+        call.set_chat(reconcile(
+            call.get_chat(),
             view.chat
                 .iter()
                 .map(|line| ChatRow {
@@ -71,8 +73,8 @@ impl SlintAdapter {
                 )
             },
         ));
-        app.set_bans(reconcile(
-            app.get_bans(),
+        call.set_bans(reconcile(
+            call.get_bans(),
             view.bans
                 .iter()
                 .map(|ban| BanRow {
@@ -93,17 +95,18 @@ impl SlintAdapter {
                 .collect(),
             |ban| ban.key.clone(),
         ));
-        app.set_channel_name(view.channel_name.clone().into());
-        app.set_channel_count(view.channel_count as i32);
+        call.set_channel_name(view.channel_name.clone().into());
+        call.set_channel_count(view.channel_count as i32);
         let me = view.rows.iter().find(|row| !row.is_channel && row.is_me);
-        app.set_self_net_summary(
+        call.set_self_net_summary(
             me.map(|row| row.net_summary.clone())
                 .unwrap_or_default()
                 .into(),
         );
-        app.set_self_net_level(me.map(|row| row.net_level).unwrap_or(0));
-        app.set_can_create_channel(view.can_create_channel);
-        app.set_is_admin(view.is_admin);
+        let call = call;
+        call.set_self_net_level(me.map(|row| row.net_level).unwrap_or(0));
+        call.set_can_create_channel(view.can_create_channel);
+        call.set_is_admin(view.is_admin);
         Self::refresh_selection(app);
     }
 
@@ -136,7 +139,8 @@ impl SlintAdapter {
 
     /// Only changed rows emit notifications during the frequent audio poll.
     pub fn apply_activity(app: &App, view: &AudioViewModel) {
-        let rows = app.get_rows();
+        let call = app.global::<Call>();
+        let rows = call.get_rows();
         for i in 0..rows.row_count() {
             let Some(mut row) = rows.row_data(i) else {
                 continue;
@@ -155,7 +159,7 @@ impl SlintAdapter {
             }
         }
         let mut waiting_talking = false;
-        for (model, waiting) in [(app.get_seats(), false), (app.get_waiting(), true)] {
+        for (model, waiting) in [(call.get_seats(), false), (call.get_waiting(), true)] {
             for i in 0..model.row_count() {
                 let Some(mut seat) = model.row_data(i) else {
                     continue;
@@ -172,14 +176,15 @@ impl SlintAdapter {
                 }
             }
         }
-        app.set_waiting_talking(waiting_talking);
+        call.set_waiting_talking(waiting_talking);
         Self::refresh_selection(app);
     }
 
     pub fn apply_scene(app: &App, seats: Vec<Seat>, waiting: Vec<Seat>) {
+        let call = app.global::<Call>();
         // Physical slots retain identity even when an occupant changes.
-        app.set_waiting_talking(waiting.iter().any(|seat| seat.speaking));
-        let current = app.get_seats();
+        call.set_waiting_talking(waiting.iter().any(|seat| seat.speaking));
+        let current = call.get_seats();
         if current.row_count() == seats.len() {
             for (i, seat) in seats.into_iter().enumerate() {
                 // Default empty Images can have distinct handles. An empty
@@ -192,26 +197,27 @@ impl SlintAdapter {
                 }
             }
         } else {
-            app.set_seats(ModelRc::new(VecModel::from(seats)));
+            call.set_seats(ModelRc::new(VecModel::from(seats)));
         }
-        app.set_waiting(reconcile(app.get_waiting(), waiting, |seat| seat.id));
+        call.set_waiting(reconcile(call.get_waiting(), waiting, |seat| seat.id));
     }
 
     fn refresh_selection(app: &App) {
-        let id = app.get_member_id();
+        let call = app.global::<Call>();
+        let id = call.get_member_id();
         if id < 0 {
             return;
         }
-        let rows = app.get_rows();
+        let rows = call.get_rows();
         if let Some(row) = (0..rows.row_count())
             .filter_map(|i| rows.row_data(i))
             .find(|row| !row.is_channel && row.id == id)
         {
-            if app.get_member_data() != row {
-                app.set_member_data(row);
+            if call.get_member_data() != row {
+                call.set_member_data(row);
             }
         } else {
-            app.set_member_id(-1);
+            call.set_member_id(-1);
         }
     }
 }

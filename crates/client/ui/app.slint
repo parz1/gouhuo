@@ -4,20 +4,11 @@ import { Seat, SeatGeometry } from "campfire.slint";
 import { Row, ChatRow } from "call/types.slint";
 import { CallPage } from "call/page.slint";
 import { Home } from "home.slint";
-import { HomeState, Session, Prefs, Updates, History, Audio, ServerRow, ScanRow } from "state.slint";
+import { HomeState, Session, Prefs, Updates, History, Audio, Call, ServerRow, ScanRow, BanRow } from "state.slint";
 import { SettingsPage } from "settings-page.slint";
 import { ClearHistoryDialog } from "settings-history.slint";
 import { UpdateDialog } from "settings-update.slint";
-export { Seat, SeatGeometry, ServerRow, Row, ChatRow, ScanRow, HomeState, Session, Prefs, Updates, History, Audio }
-
-/// 封禁名单里的一条。
-export struct BanRow {
-    name: string,
-    /// 什么时候、谁封的、为什么，拼好的一行。
-    detail: string,
-    /// 公钥的 base32。解封时原样传回去。
-    key: string,
-}
+export { Seat, SeatGeometry, ServerRow, Row, ChatRow, ScanRow, BanRow, HomeState, Session, Prefs, Updates, History, Audio, Call }
 
 // 托盘图标。一直在，程序开着就在。
 //
@@ -125,8 +116,6 @@ export component App inherits Window {
 
     /// 窗口窄到左边频道树和篝火并排放不下。这时两个只显示一个。
     property <bool> narrow: root.width < 640px;
-    /// 窄窗口时：现在显示的是不是频道树。
-    in-out property <bool> tree-open: false;
 
     // ---- 状态 ----
     in property <string> preview-case;
@@ -136,69 +125,28 @@ export component App inherits Window {
     /// 首页现在是不是摆在眼前。跟 campfire-shown 一样，Rust 看它决定火要不要动。
     out property <bool> home-shown: !Session.connected && !root.show-settings;
 
-    in property <string> server-name: "篝火";
-    in property <[Row]> rows;
-    in property <[ChatRow]> chat;
-    /// 篝火：固定 8 条，第 n 条是 n 号座位。见 campfire.slint。
-    in property <[Seat]> seats;
-    /// 座位满了之后来的人。
-    in property <[Seat]> waiting;
-    in property <bool> waiting-talking: false;
-    /// 我所在的频道叫什么，篝火上面那一栏显示。
-    in property <string> channel-name;
-    in property <int> channel-count;
-    in property <[SeatGeometry]> scene-geometry;
-    in-out property <int> member-id: -1;
-    in property <Row> member-data;
-    callback open-member(int);
-    /// 篝火的像素底图，Rust 那边按画面大小画好。
-    in property <image> campfire-backdrop;
-    /// 篝火画面大小变了，要重画底图和石头。
-    callback campfire-resized(length, length);
     /// 篝火现在是不是摆在眼前（不是在看文字聊天、设置、窄窗口下的频道树）。
     /// Rust 那边看它决定火要不要动 —— 看不见的火一帧都不画。
-    out property <bool> campfire-shown: Session.connected && !root.show-settings && !root.chat-open
-        && !root.diagnostics-open && !(root.narrow && root.tree-open);
-    /// 右边显示文字聊天还是篝火。纯界面状态。
-    in-out property <bool> chat-open: false;
-    /// 上次看聊天时有几条，用来判断有没有没看过的。
-    ///
-    /// 按条数比，所以聊天记录攒满（client-core 的 MAX_CHAT_LINES）以后
-    /// 新消息就不提示了。一次开黑攒不到两百条，先这样。
-    out property <int> chat-seen: 0;
-    // Models retain identity across events; observe their length notifications.
-    property <int> chat-count: root.chat.length;
-    // Read markers and drafts belong to one explicit call, never another server.
+    out property <bool> campfire-shown: Session.connected && !root.show-settings && !Call.chat-open
+        && !Call.diagnostics-open && !(root.narrow && Call.tree-open);
+    // 聊天条数。模型对象不换，所以要盯长度的变化。
+    property <int> chat-count: Call.chat.length;
+    /// 离开频道时把这一屏的开合、草稿、已读位置归零，别带到下一个服务器去。
     callback reset-call-view();
     reset-call-view => {
-        root.chat-seen = 0;
-        root.chat-open = false;
-        root.tree-open = false;
-        root.diagnostics-open = false;
-        root.draft = "";
-        root.member-id = -1;
+        Call.chat-seen = 0;
+        Call.chat-open = false;
+        Call.tree-open = false;
+        Call.diagnostics-open = false;
+        Call.draft = "";
+        Call.member-id = -1;
         root.settings-return-focus = 0;
     }
     changed chat-count => {
-        if (root.chat-open) {
-            root.chat-seen = root.chat-count;
+        if (Call.chat-open) {
+            Call.chat-seen = root.chat-count;
         }
     }
-    in-out property <string> draft;
-    // UDP 通不通。不通的时候要让用户看见，而不是让他纳闷为什么没声音。
-    in property <bool> tcp-voice;
-    in-out property <bool> diagnostic-recording: true;
-    in property <string> diagnostic-export-status;
-    callback set-diagnostic-recording(bool);
-    callback export-diagnostics();
-    in property <bool> udp-ok: false;
-    in property <bool> udp-failed: false;
-    in property <string> diagnostics;
-    in-out property <bool> diagnostics-open: false;
-    in property <string> quality-warning;
-    in property <string> voice-notice;
-    /// Rust view-model projection; CallPage only renders this summary.
-    in property <string> recovery-message;
 
     // ---- 设置 ----
     in-out property <bool> show-settings: false;
@@ -206,36 +154,8 @@ export component App inherits Window {
     callback settings-category-changed(int);
     property <int> settings-return-focus: 0;
 
-    in property <string> self-status;
-    /// 自己的网络状况，底栏身份块上那几个字。
-    in property <string> self-net-summary;
-    in property <int> self-net-level;
-    /// 我能不能建频道（访客不能）。决定显不显示列表底部那一行。
-    in property <bool> can-create-channel: false;
-    /// 我是不是管理员。决定显不显示封禁名单。
-    in property <bool> is-admin: false;
-    in property <[BanRow]> bans;
-
-    // ---- 回调 ----
-    callback show-diagnostics();
-    callback leave();
-    callback join-channel(int);
-    /// 建频道。参数是频道名，界面这边已经 trim 过并挡掉了空串。
-    callback create-channel(string);
-    callback delete-channel(int);
-    /// 单独调某个人的音量：(会话 id, 滑条上的原始值)。取整和吸附在 Rust 那边做。
-    callback set-user-volume(int, float);
-    /// 拖完了，存盘。拖动过程中不存 —— 一次拖动会触发几十次 changed。
-    callback save-user-volumes();
-    callback rename-channel(int, string);
-    callback kick-user(int);
-    callback ban-user(int);
-    /// (会话 id, 角色在下拉框里的序号：0 访客 1 成员 2 频道管理 3 管理员)
-    callback set-role(int, int);
-    /// 参数是公钥的 base32，见 BanRow.key。
-    callback unban(string);
-    callback send-text();
     callback toggle-settings();
+
     // ---- 关闭 ----
     /// 正在问「收到托盘还是退出」。
     in-out property <bool> close-prompt: false;
@@ -269,57 +189,7 @@ export component App inherits Window {
         preview-enabled: root.preview-enabled;
         settings-focus: root.settings-return-focus;
         preview-key(key) => { root.preview-key(key); }
-        server-name: root.server-name;
-        channel-name: root.channel-name;
-        channel-count: root.channel-count;
-        nick: Session.nick;
-        my-fingerprint: Session.my-fingerprint;
-        rows: root.rows;
-        chat: root.chat;
-        seats: root.seats;
-        waiting: root.waiting;
-        scene-geometry: root.scene-geometry;
-        waiting-talking: root.waiting-talking;
-        can-create-channel: root.can-create-channel;
-        self-status: root.self-status;
-        self-net-summary: root.self-net-summary;
-        self-net-level: root.self-net-level;
-        recovery-message: root.recovery-message;
-        tcp-voice: root.tcp-voice;
-        diagnostic-recording: root.diagnostic-recording;
-        diagnostic-export-status: root.diagnostic-export-status;
-        set-diagnostic-recording(on) => { root.set-diagnostic-recording(on); }
-        export-diagnostics => { root.export-diagnostics(); }
-        udp-ok: root.udp-ok;
-        udp-failed: root.udp-failed;
-        quality-warning: root.quality-warning;
-        voice-notice: root.voice-notice;
-        diagnostics: root.diagnostics;
-        member-data: root.member-data;
-        backdrop: root.campfire-backdrop;
-        member-id <=> root.member-id;
-        tree-open <=> root.tree-open;
-        chat-open <=> root.chat-open;
-        diagnostics-open <=> root.diagnostics-open;
-        draft <=> root.draft;
-        chat-seen <=> root.chat-seen;
-        update-version <=> Updates.reminder-version;
-        campfire-resized(w, h) => { root.campfire-resized(w, h); }
-        open-member(id) => { root.open-member(id); }
-        join-channel(id) => { root.join-channel(id); }
-        create-channel(name) => { root.create-channel(name); }
-        delete-channel(id) => { root.delete-channel(id); }
-        rename-channel(id, name) => { root.rename-channel(id, name); }
-        set-user-volume(id, value) => { root.set-user-volume(id, value); }
-        set-role(id, role) => { root.set-role(id, role); }
-        save-user-volumes => { root.save-user-volumes(); }
-        kick-user(id) => { root.kick-user(id); }
-        ban-user(id) => { root.ban-user(id); }
         toggle-settings => { root.toggle-settings(); }
-        show-diagnostics => { root.show-diagnostics(); }
-        send-text => { root.send-text(); }
-        open-update => { Updates.show-dialog = true; }
-        leave => { root.leave(); }
     }
     // =======================================================================
     // 设置。连不连服务器都能开（见 settings-page.slint）
@@ -329,7 +199,6 @@ export component App inherits Window {
         back => { root.toggle-settings(); if (Session.connected) { root.settings-return-focus += 1; } }
         settings-category-changed(index) => { root.settings-category-changed(index); }
     }
-
 
     if History.show-clear: ClearHistoryDialog {
         width: root.width;

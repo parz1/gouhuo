@@ -473,12 +473,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().any(|arg| arg == "--weak-network-only") {
         let exports = Rc::new(std::cell::Cell::new(0));
         let count = exports.clone();
-        app.on_export_diagnostics(move || count.set(count.get() + 1));
+        app.global::<Call>()
+            .on_export_diagnostics(move || count.set(count.get() + 1));
         let weak = app.as_weak();
-        app.on_set_diagnostic_recording(move |on| {
+        app.global::<Call>().on_set_diagnostic_recording(move |on| {
             let app = weak.upgrade().unwrap();
-            app.set_diagnostic_recording(on);
-            app.set_diagnostic_export_status(
+            let call = app.global::<Call>();
+            call.set_diagnostic_recording(on);
+            call.set_diagnostic_export_status(
                 if on {
                     "时间线正在记录；可直接导出最近的故障经过。"
                 } else {
@@ -497,7 +499,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     scale,
                     &folder.join(format!("quality-{w}x{h}-{scale}.png")),
                 );
-                app.set_diagnostics_open(true);
+                app.global::<Call>().set_diagnostics_open(true);
                 render(
                     &window,
                     w,
@@ -512,7 +514,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 click(&app, pause_x, row_y);
                 assert!(
-                    !app.get_diagnostic_recording(),
+                    !app.global::<Call>().get_diagnostic_recording(),
                     "pause button must freeze the timeline"
                 );
                 render(
@@ -531,7 +533,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
                 click(&app, pause_x, row_y);
                 assert!(
-                    app.get_diagnostic_recording(),
+                    app.global::<Call>().get_diagnostic_recording(),
                     "continue button must resume"
                 );
             }
@@ -575,7 +577,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 fixture.apply("capture-failed");
                 app.global::<Audio>()
                     .set_voice_error("麦克风采集已停滞，正在尝试恢复；请检查设备。".into());
-                app.set_recovery_message(app.global::<Audio>().get_voice_error());
+                app.global::<Call>()
+                    .set_recovery_message(app.global::<Audio>().get_voice_error());
                 render(
                     &window,
                     w,
@@ -586,7 +589,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 fixture.apply("render-failed");
                 app.global::<Audio>()
                     .set_voice_error("播放已停滞，正在尝试恢复；麦克风仍可能在发送。".into());
-                app.set_recovery_message(app.global::<Audio>().get_voice_error());
+                app.global::<Call>()
+                    .set_recovery_message(app.global::<Audio>().get_voice_error());
                 render(
                     &window,
                     w,
@@ -609,9 +613,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     scale,
                     &folder.join(format!("fallback-{w}x{h}-{scale}.png")),
                 );
-                app.set_diagnostics_open(true);
-                app.set_diagnostic_recording(true);
-                app.set_diagnostic_export_status(r"已导出：C:\Users\Example\AppData\Local\gouhuo\diagnostics\diagnostics-1791060000000.txt".into());
+                let call = app.global::<Call>();
+                call.set_diagnostics_open(true);
+                call.set_diagnostic_recording(true);
+                call.set_diagnostic_export_status(r"已导出：C:\Users\Example\AppData\Local\gouhuo\diagnostics\diagnostics-1791060000000.txt".into());
                 render(
                     &window,
                     w,
@@ -661,7 +666,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for (w, h) in [(760, 520), (400, 360)] {
             fixture.apply(case);
             assert!(
-                !app.get_self_status().is_empty(),
+                !app.global::<Call>().get_self_status().is_empty(),
                 "each fixture must supply its view-model status"
             );
             let recovery_expected = matches!(
@@ -669,7 +674,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "reconnecting" | "capture-failed" | "render-failed" | "udp-failed"
             );
             assert_eq!(
-                !app.get_recovery_message().is_empty(),
+                !app.global::<Call>().get_recovery_message().is_empty(),
                 recovery_expected,
                 "fixture recovery projection for {case}"
             );
@@ -725,7 +730,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "opening sound retains mute intent"
     );
     click(&app, 40.0, 56.0);
-    assert!(app.get_tree_open(), "channel navigation is reachable");
+    assert!(
+        app.global::<Call>().get_tree_open(),
+        "channel navigation is reachable"
+    );
     click(&app, 70.0, 331.0);
     assert!(
         !app.global::<Audio>().get_self_muted(),
@@ -733,12 +741,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     key(&app, slint::platform::Key::Escape);
     assert!(
-        !app.get_tree_open(),
+        !app.global::<Call>().get_tree_open(),
         "Escape closes navigation without leaving"
     );
     key(&app, " ");
     assert!(
-        app.get_tree_open(),
+        app.global::<Call>().get_tree_open(),
         "closing navigation returns focus to its trigger"
     );
     key(&app, slint::platform::Key::Escape);
@@ -746,7 +754,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     render(&window, 400, 360, 1.0, &folder.join("pointer-member.png"));
     key(&app, slint::platform::Key::Escape);
     assert_eq!(
-        app.get_member_id(),
+        app.global::<Call>().get_member_id(),
         -1,
         "Escape closes the host member menu"
     );
@@ -761,13 +769,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ));
         render(&window, 400, 360, scale, &path);
         let member = app
+            .global::<Call>()
             .get_seats()
             .iter()
             .find(|seat| seat.present && !seat.is_me)
             .unwrap();
         click(&app, 200.0, 213.0);
         assert_eq!(
-            app.get_member_id(),
+            app.global::<Call>().get_member_id(),
             member.id,
             "the visible compact member button must open its own member"
         );
@@ -775,10 +784,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for opening in ["pointer", "keyboard"] {
             key(&app, slint::platform::Key::Escape);
             render(&window, 400, 360, scale, &path);
-            assert_eq!(app.get_member_id(), -1);
+            assert_eq!(app.global::<Call>().get_member_id(), -1);
             key(&app, " ");
             assert_eq!(
-                app.get_member_id(),
+                app.global::<Call>().get_member_id(),
                 member.id,
                 "Escape after a {opening} opening must return focus to the same compact member ({scale}x DPI)"
             );
@@ -811,39 +820,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 (scale * 100.0) as u32
             ));
             render(&window, 400, 360, scale, &path);
-            assert_eq!(app.get_member_id(), 4);
-            assert_eq!(app.get_member_data().volume, 100);
+            assert_eq!(app.global::<Call>().get_member_id(), 4);
+            assert_eq!(app.global::<Call>().get_member_data().volume, 100);
             click(&app, 300.0, 120.0);
-            let pointer_volume = app.get_member_data().volume;
+            let pointer_volume = app.global::<Call>().get_member_data().volume;
             assert!(
                 pointer_volume > 150,
                 "the fully visible recovery-menu slider must accept a pointer click ({case}, {scale})"
             );
             key(&app, slint::platform::Key::RightArrow);
             assert!(
-                app.get_member_data().volume > pointer_volume,
+                app.global::<Call>().get_member_data().volume > pointer_volume,
                 "the recovery-menu slider must retain keyboard focus"
             );
             click(&app, 200.0, 170.0);
             assert_eq!(
-                app.get_member_data().volume,
+                app.global::<Call>().get_member_data().volume,
                 0,
                 "personal mute must be fully reachable without scrolling"
             );
             render(&window, 400, 360, scale, &path);
-            let recovery = app.get_recovery_message();
+            let recovery = app.global::<Call>().get_recovery_message();
             click(&app, 70.0, 331.0);
             assert!(
                 app.global::<Audio>().get_self_muted(),
                 "SelfDock must remain reachable below the expanded host"
             );
             assert_eq!(
-                app.get_member_id(),
+                app.global::<Call>().get_member_id(),
                 -1,
                 "using SelfDock must close the expanded member menu"
             );
             assert_eq!(
-                app.get_recovery_message(),
+                app.global::<Call>().get_recovery_message(),
                 recovery,
                 "closing the menu must preserve recovery presentation"
             );

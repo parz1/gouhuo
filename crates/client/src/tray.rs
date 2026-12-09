@@ -43,7 +43,7 @@ pub(crate) fn wire_tray(app: &App, state: &Arc<Mutex<State>>) -> Option<Tray> {
         let weak = app.as_weak();
         tray.on_leave(move || {
             if let Some(app) = weak.upgrade() {
-                app.invoke_leave();
+                app.global::<Call>().invoke_leave();
             }
         });
     }
