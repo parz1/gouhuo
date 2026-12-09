@@ -18,17 +18,17 @@ export component DiagnosticsPane inherits Rectangle {
             spacing: 8px;
             Btn { width: 96px; height: 32px; label: "返回通话"; icon: @image-url("icons/back.svg"); clicked => { root.close(); } }
             Btn { width: 64px; height: 32px; label: "刷新"; clicked => { root.refresh(); } }
-            Text { text: "选中文字，Ctrl+C 复制"; min-width: 0; overflow: elide; color: Theme.dim; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: "选中文字，Ctrl+C 复制"; min-width: 0; overflow: elide; color: Theme.dim; font-size: Theme.small-size; vertical-alignment: center; horizontal-stretch: 1; }
         }
         HorizontalLayout {
             height: 32px; spacing: 8px;
             Btn { label: root.recording ? "暂停时间线" : "继续时间线"; clicked => { root.set-recording(!root.recording); } }
             Btn { label: "导出记录"; clicked => { root.export-report(); } }
         }
-        Text { text: root.export-status != "" ? root.export-status : "自动保留最近5分钟的状态时间线（最多1800条），可直接导出；不录音，退出后清空。"; wrap: word-wrap; color: Theme.dim; font-size: 11px; }
+        Text { text: root.export-status != "" ? root.export-status : "自动保留最近5分钟的状态时间线（最多1800条），可直接导出；不录音，退出后清空。"; wrap: word-wrap; color: Theme.dim; font-size: Theme.small-size; }
         ScrollView {
             vertical-stretch: 1;
-            TextInput { text: root.report; read-only: true; single-line: false; color: Theme.text; font-family: Theme.font; font-size: 12px; wrap: word-wrap; }
+            TextInput { text: root.report; read-only: true; single-line: false; color: Theme.text; font-family: Theme.font; font-size: Theme.caption-size; wrap: word-wrap; }
         }
     }
 }

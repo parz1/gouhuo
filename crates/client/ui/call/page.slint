@@ -173,7 +173,7 @@ export component CallPage inherits Rectangle {
                         leave => { root.leave(); }
                     }
                     Rectangle { height: 1px; background: Theme.line; }
-                    if root.tcp-voice: Text { text: "兼容连接 · 延迟可能增加"; height: 24px; color: Theme.dim; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                    if root.tcp-voice: Text { text: "兼容连接 · 延迟可能增加"; height: 24px; color: Theme.dim; font-size: Theme.caption-size; horizontal-alignment: center; vertical-alignment: center; }
                     if root.processor-warning != "": Rectangle {
                         background: Theme.panel;
                         HorizontalLayout {
@@ -181,7 +181,7 @@ export component CallPage inherits Rectangle {
                             Text {
                                 text: root.processor-warning; wrap: word-wrap;
                                 horizontal-stretch: 1; min-width: 0;
-                                color: Theme.accent; font-size: 12px;
+                                color: Theme.accent; font-size: Theme.caption-size;
                                 vertical-alignment: center;
                             }
                             Btn { width: 72px; height: 30px; label: "重试语音"; clicked => { root.retry-voice(); } }
@@ -195,7 +195,7 @@ export component CallPage inherits Rectangle {
                     }
                     if root.quality-warning != "": Text {
                         text: root.quality-warning; wrap: word-wrap;
-                        color: Theme.accent; font-size: 12px;
+                        color: Theme.accent; font-size: Theme.caption-size;
                         horizontal-alignment: center;
                     }
                     content := Rectangle {

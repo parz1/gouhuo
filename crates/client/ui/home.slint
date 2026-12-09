@@ -34,7 +34,7 @@ component Fire inherits Rectangle {
     changed width => { root.resized(self.width, self.height); }
     changed height => { root.resized(self.width, self.height); }
 
-    background: #0f1013;
+    background: Theme.scene-bg;
     clip: true;
     Image {
         width: 100%;
@@ -187,7 +187,7 @@ export component Home inherits Rectangle {
                         : root.failed ? "没能加入"
                         : "回到上次的篝火";
                     color: Theme.dim;
-                    font-size: 13px;
+                    font-size: Theme.body-size;
                     overflow: elide;
                 }
 
@@ -214,14 +214,14 @@ export component Home inherits Rectangle {
                         : root.hero-used == "" ? root.hero-address
                         : root.hero-address + " · 上次 " + root.hero-used;
                     color: Theme.dim;
-                    font-size: 13px;
+                    font-size: Theme.body-size;
                     overflow: elide;
                 }
 
                 if root.connecting: Text {
                     text: root.stage;
                     color: Theme.dim;
-                    font-size: 13px;
+                    font-size: Theme.body-size;
                     wrap: word-wrap;
                 }
 
@@ -229,7 +229,7 @@ export component Home inherits Rectangle {
                 if root.report && root.checking: Text {
                     text: root.check-stage;
                     color: Theme.dim;
-                    font-size: 13px;
+                    font-size: Theme.body-size;
                     wrap: word-wrap;
                     accessible-live-region: polite;
                 }
@@ -259,12 +259,12 @@ export component Home inherits Rectangle {
                     }
                     ScrollView {
                         height: root.narrow ? 150px : 190px;
-                        TextInput { text: root.check-text; read-only: true; single-line: false; color: Theme.dim; font-size: 12px; wrap: word-wrap; accessible-label: "体检报告"; }
+                        TextInput { text: root.check-text; read-only: true; single-line: false; color: Theme.dim; font-size: Theme.caption-size; wrap: word-wrap; accessible-label: "体检报告"; }
                     }
                     Text {
                         text: root.check-saved != "" ? root.check-saved : "选中文字 Ctrl+C 复制，或保存为文件发给服主。";
                         color: Theme.faint;
-                        font-size: 11px;
+                        font-size: Theme.small-size;
                         wrap: word-wrap;
                     }
                 }
@@ -282,7 +282,7 @@ export component Home inherits Rectangle {
                         ? root.address-hint
                         : "粘贴好友发来的链接，或输入服务器域名、IP。";
                     color: root.address-bad ? Theme.danger : Theme.faint;
-                    font-size: 12px;
+                    font-size: Theme.caption-size;
                     wrap: word-wrap;
                 }
 
@@ -299,7 +299,7 @@ export component Home inherits Rectangle {
                         ? "这个加入码不对。核对一下有没有输错，或者找朋友再要一次。"
                         : "加入码只会在加密连接里发给这台服务器。进去之后记在这台电脑上，下次不用再输。";
                     color: root.code-rejected ? Theme.danger : Theme.faint;
-                    font-size: 12px;
+                    font-size: Theme.caption-size;
                     wrap: word-wrap;
                 }
 
@@ -307,7 +307,7 @@ export component Home inherits Rectangle {
                 if root.asking-trust: Text {
                     text: "没有加入页或邀请链接替它担保。这是它现在给出的指纹：";
                     color: Theme.dim;
-                    font-size: 13px;
+                    font-size: Theme.body-size;
                     wrap: word-wrap;
                 }
                 if root.asking-trust: Rectangle {
@@ -333,7 +333,7 @@ export component Home inherits Rectangle {
                     text: "让服主看一眼服务端启动日志里「证书指纹」那一行，一样再继续。"
                         + "确认之后会记住，以后不再问。";
                     color: Theme.faint;
-                    font-size: 12px;
+                    font-size: Theme.caption-size;
                     wrap: word-wrap;
                 }
 
@@ -474,14 +474,14 @@ export component Home inherits Rectangle {
                     Text {
                         text: "其他篝火";
                         color: Theme.faint;
-                        font-size: 12px;
+                        font-size: Theme.caption-size;
                         vertical-alignment: center;
                     }
                 }
 
                 for row in root.others: Rectangle {
                     height: 48px;
-                    border-radius: 6px;
+                    border-radius: Theme.radius;
                     background: row-touch.has-hover ? Theme.hover : transparent;
                     animate background { duration: 100ms; }
 
@@ -517,7 +517,7 @@ export component Home inherits Rectangle {
                             if row.name != "": Text {
                                 text: row.address;
                                 color: Theme.faint;
-                                font-size: 12px;
+                                font-size: Theme.caption-size;
                                 overflow: elide;
                             }
                         }
@@ -526,7 +526,7 @@ export component Home inherits Rectangle {
                             text: row.used;
                             max-width: root.narrow ? 82px : 130px; overflow: elide;
                             color: Theme.faint;
-                            font-size: 12px;
+                            font-size: Theme.caption-size;
                             vertical-alignment: center;
                         }
 
@@ -535,7 +535,7 @@ export component Home inherits Rectangle {
                             width: root.forget-armed == row.id ? 56px : 28px;
                             height: 28px;
                             y: (parent.height - self.height) / 2;
-                            border-radius: 6px;
+                            border-radius: Theme.radius;
                             background: root.forget-armed == row.id
                                 ? Theme.danger
                                 : (forget-touch.has-hover ? Theme.raised : transparent);
@@ -573,7 +573,7 @@ export component Home inherits Rectangle {
 
                 Rectangle {
                     height: 44px;
-                    border-radius: 6px;
+                    border-radius: Theme.radius;
                     background: new-touch.has-hover ? Theme.hover : transparent;
                     animate background { duration: 100ms; }
 
@@ -616,7 +616,7 @@ export component Home inherits Rectangle {
                 Text {
                     text: "昵称";
                     color: Theme.dim;
-                    font-size: 13px;
+                    font-size: Theme.body-size;
                     vertical-alignment: center;
                 }
                 Field {
@@ -629,7 +629,7 @@ export component Home inherits Rectangle {
                 if !root.narrow && root.my-fingerprint != "": Text {
                     text: "身份指纹 " + root.my-fingerprint;
                     color: Theme.faint;
-                    font-size: 11px;
+                    font-size: Theme.small-size;
                     vertical-alignment: center;
                     horizontal-alignment: right;
                     overflow: elide;

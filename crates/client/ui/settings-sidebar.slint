@@ -43,7 +43,7 @@ component NavigationItem inherits Rectangle {
         Text {
             text: root.label;
             color: root.selected ? Theme.accent-hover : Theme.dim;
-            font-size: 13px;
+            font-size: Theme.body-size;
             font-weight: root.selected ? 600 : 400;
             vertical-alignment: center;
             horizontal-stretch: 1;
@@ -104,6 +104,6 @@ export component SettingsSidebar inherits Rectangle {
         height: 36px;
         spacing: 5px;
         Text { text: "更改自动保存"; color: Theme.dim; font-size: Theme.caption-size; }
-        Text { text: "篝火  v" + root.version; color: Theme.faint; font-size: 11px; overflow: elide; }
+        Text { text: "篝火  v" + root.version; color: Theme.faint; font-size: Theme.small-size; overflow: elide; }
     }
 }

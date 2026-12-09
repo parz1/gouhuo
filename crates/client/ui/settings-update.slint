@@ -24,7 +24,7 @@ export component UpdatePanel inherits VerticalLayout {
             Rectangle {
                 width: 44px;
                 height: 44px;
-                border-radius: 8px;
+                border-radius: Theme.card-radius;
                 background: Theme.raised;
                 Image { x: 10px; y: 10px; width: 24px; height: 24px; source: @image-url("icons/flame.svg"); }
             }
@@ -32,7 +32,7 @@ export component UpdatePanel inherits VerticalLayout {
                 alignment: center;
                 spacing: 4px;
                 Text { text: "篝火"; color: Theme.text; font-size: Theme.heading-size; font-weight: 600; }
-                Text { text: "当前版本  v" + root.current-version; color: Theme.dim; font-size: 12px; }
+                Text { text: "当前版本  v" + root.current-version; color: Theme.dim; font-size: Theme.caption-size; }
             }
         }
         Rectangle { height: 1px; background: Theme.line; }
@@ -53,7 +53,7 @@ export component UpdatePanel inherits VerticalLayout {
         Text {
             text: root.status == 1 ? "正在连接更新服务，请稍候。" : root.status == 2 ? "已核对最新正式发布，暂时无需更新。" : root.status == 3 ? "查看版本发布说明，获取最新安装包。" : root.status == 4 ? "没有拿到版本信息，可以稍后再试。" : "点击下方按钮获取最新正式版本信息。";
             color: Theme.dim;
-            font-size: 13px;
+            font-size: Theme.body-size;
             wrap: word-wrap;
         }
         if root.status == 1: Rectangle {
@@ -69,7 +69,7 @@ export component UpdatePanel inherits VerticalLayout {
                 x: mod(animation-tick(), 1.6s) / 1.6s * (parent.width - self.width);
             }
         }
-        if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+        if root.error != "": Text { text: root.error; color: Theme.warn; font-size: Theme.caption-size; wrap: word-wrap; }
         HorizontalLayout {
             spacing: 8px;
             Btn {
@@ -83,7 +83,7 @@ export component UpdatePanel inherits VerticalLayout {
         Text {
             text: root.checked ? "本次启动已成功检查版本" : "本次启动尚未完成版本检查";
             color: Theme.dim;
-            font-size: 11px;
+            font-size: Theme.small-size;
             wrap: word-wrap;
         }
     }
@@ -93,14 +93,14 @@ export component UpdatePanel inherits VerticalLayout {
         inset: 20px;
         gap: 12px;
         Text { text: "自动检查"; color: Theme.text; font-size: 15px; font-weight: 600; }
-        Text { text: "启动时检查应用新版本，也允许声音内核在后台检查、下载并在空闲时切换。"; color: Theme.dim; font-size: 13px; wrap: word-wrap; }
+        Text { text: "启动时检查应用新版本，也允许声音内核在后台检查、下载并在空闲时切换。"; color: Theme.dim; font-size: Theme.body-size; wrap: word-wrap; }
         Btn {
             label: root.automatic ? "自动更新检查：已开启" : "自动更新检查：已关闭";
             primary: root.automatic;
             clicked => { root.set-automatic(!root.automatic); }
         }
     }
-    Text { text: "优先使用官方更新源，连接失败时尝试 GitHub。检查更新不会自动下载安装包；下载后请按发布说明完成安装。"; color: Theme.dim; font-size: 12px; wrap: word-wrap; }
+    Text { text: "优先使用官方更新源，连接失败时尝试 GitHub。检查更新不会自动下载安装包；下载后请按发布说明完成安装。"; color: Theme.dim; font-size: Theme.caption-size; wrap: word-wrap; }
 }
 
 export component UpdateDialog inherits Dialog {
@@ -133,9 +133,9 @@ export component UpdateDialog inherits Dialog {
         VerticalLayout {
             alignment: start;
             spacing: 12px;
-            Text { text: root.source == "" ? "更新说明" : "来源：" + root.source; color: Theme.dim; font-size: 12px; wrap: word-wrap; }
-            Text { text: root.notes == "" ? "请打开发布页查看更新说明。" : root.notes; color: Theme.text; font-size: 13px; wrap: word-wrap; }
-            Text { text: "下载后再安装；安装前请结束当前通话并退出篝火。"; color: Theme.dim; font-size: 12px; wrap: word-wrap; }
+            Text { text: root.source == "" ? "更新说明" : "来源：" + root.source; color: Theme.dim; font-size: Theme.caption-size; wrap: word-wrap; }
+            Text { text: root.notes == "" ? "请打开发布页查看更新说明。" : root.notes; color: Theme.text; font-size: Theme.body-size; wrap: word-wrap; }
+            Text { text: "下载后再安装；安装前请结束当前通话并退出篝火。"; color: Theme.dim; font-size: Theme.caption-size; wrap: word-wrap; }
         }
     }
     HorizontalLayout {

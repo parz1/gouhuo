@@ -12,7 +12,7 @@ export component RecoverySummary inherits Rectangle {
     VerticalLayout {
         padding: 8px;
         spacing: 4px;
-        Text { text: root.message; min-width: 0; height: 18px; overflow: elide; color: Theme.accent; font-size: 12px; accessible-label: root.message; accessible-live-region: polite; }
+        Text { text: root.message; min-width: 0; height: 18px; overflow: elide; color: Theme.accent; font-size: Theme.caption-size; accessible-label: root.message; accessible-live-region: polite; }
         HorizontalLayout {
             spacing: 8px;
             Btn { width: 88px; height: 30px; label: root.reconnecting ? "取消重连" : "重试语音"; clicked => { if (root.reconnecting) { root.cancel(); } else { root.retry(); } } }

@@ -90,7 +90,7 @@ component UpdateBar inherits Rectangle {
         Text {
             text: "篝火有新版本了：" + root.version;
             color: Theme.text;
-            font-size: 13px;
+            font-size: Theme.body-size;
             vertical-alignment: center;
             horizontal-stretch: 1;
             wrap: word-wrap;
@@ -636,7 +636,7 @@ export component App inherits Window {
         Text {
             text: "你还在「" + root.close-prompt-channel + "」里。";
             color: Theme.dim;
-            font-size: 13px;
+            font-size: Theme.body-size;
             wrap: word-wrap;
         }
         HorizontalLayout {
@@ -673,7 +673,7 @@ export component App inherits Window {
                     Text {
                         text: root.close-remember ? "✓" : "";
                         color: Theme.text;
-                        font-size: 11px;
+                        font-size: Theme.small-size;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                         width: 100%;
@@ -683,7 +683,7 @@ export component App inherits Window {
                 Text {
                     text: "记住我的选择（设置里能改）";
                     color: Theme.dim;
-                    font-size: 12px;
+                    font-size: Theme.caption-size;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                 }

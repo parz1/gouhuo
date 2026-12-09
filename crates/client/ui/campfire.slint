@@ -115,7 +115,7 @@ component StoneSeat {
             y: parent.height - self.height * 0.8;
             border-radius: self.width / 2;
             border-width: 2px;
-            border-color: #0f1013;
+            border-color: Theme.scene-bg;
             background: #1b1c22;
             SignalBars { level: root.data.net-level; width: parent.width * 0.55; height: self.width; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
         }
@@ -127,7 +127,7 @@ component StoneSeat {
             y: parent.height - self.height * 0.8;
             border-radius: self.width / 2;
             border-width: 2px;
-            border-color: #0f1013;
+            border-color: Theme.scene-bg;
             background: root.data.deafened ? Theme.danger : Theme.warn;
             Image {
                 source: root.data.deafened ? @image-url("icons/ear-off.svg") : @image-url("icons/mic-off.svg");
@@ -155,14 +155,14 @@ component StoneSeat {
             height: 100%;
             font-weight: root.talking ? 600 : 400;
             color: root.talking ? #ffffff : (root.data.is-me ? Theme.accent : Theme.dim);
-            font-size: 12px;
+            font-size: Theme.caption-size;
             horizontal-alignment: center;
             vertical-alignment: center;
             overflow: elide;
         }
     }
 
-    Rectangle { x: 0; y: 0; width: 100%; height: 100%; background: transparent; border-width: seat-focus.has-focus ? 2px : 0px; border-color: Theme.accent; border-radius: 6px; }
+    Rectangle { x: 0; y: 0; width: 100%; height: 100%; background: transparent; border-width: seat-focus.has-focus ? 2px : 0px; border-color: Theme.accent; border-radius: Theme.radius; }
 
     TouchArea {
         // 点自己没有反应 —— 跟左边名单一样，自己的开关在左下角。
@@ -186,7 +186,7 @@ export component Campfire inherits Rectangle {
     in property <int> restore-member: -1;
     callback open-member(int);
     property <bool> list-open: false;
-    background: #0f1013;
+    background: Theme.scene-bg;
     clip: true;
     forward-focus: scene-keys;
     scene-keys := FocusScope {
@@ -222,13 +222,13 @@ export component Campfire inherits Rectangle {
             background: Theme.raised;
             border-width: 1px;
             border-color: Theme.line;
-            border-radius: 8px;
+            border-radius: Theme.card-radius;
             TouchArea { }
             VerticalLayout {
                 padding: 8px;
                 spacing: 6px;
                 HorizontalLayout {
-                    Text { text: "额外成员"; color: Theme.dim; font-size: 12px; horizontal-stretch: 1; vertical-alignment: center; }
+                    Text { text: "额外成员"; color: Theme.dim; font-size: Theme.caption-size; horizontal-stretch: 1; vertical-alignment: center; }
                     Btn { width: 28px; height: 28px; icon: @image-url("call/icons/close.svg"); accessible-label: "关闭额外成员名单"; init => { self.focus(); } clicked => { root.list-open = false; } }
                 }
                 ScrollView {

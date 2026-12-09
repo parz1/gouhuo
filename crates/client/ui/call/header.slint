@@ -51,10 +51,10 @@ export component CallHeader inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             Text { text: root.channel; font-weight: 600; min-width: 0; overflow: elide; color: Theme.text; font-size: root.narrow ? 14px : 16px; vertical-alignment: center; horizontal-stretch: 0; }
-            Text { text: root.count + " 人"; color: Theme.dim; font-size: 12px; vertical-alignment: center; }
+            Text { text: root.count + " 人"; color: Theme.dim; font-size: Theme.caption-size; vertical-alignment: center; }
             Rectangle { horizontal-stretch: 1; }
             if !root.narrow: HeaderActions { width: 172px; height: 36px; narrow: false; navigation: root.navigation; chat: root.chat; unread: root.unread; navigation-focus: root.navigation-focus; chat-focus: root.chat-focus; more-focus: root.more-focus; toggle-navigation => { root.toggle-navigation(); } toggle-chat => { root.toggle-chat(); } more => { root.more(); } leave => { root.leave(); } }
-            if root.narrow: Text { text: root.server; min-width: 0; max-width: 130px; overflow: elide; color: Theme.dim; font-size: 11px; vertical-alignment: center; }
+            if root.narrow: Text { text: root.server; min-width: 0; max-width: 130px; overflow: elide; color: Theme.dim; font-size: Theme.small-size; vertical-alignment: center; }
         }
         if root.narrow: HeaderActions { height: 34px; narrow: true; navigation: root.navigation; chat: root.chat; unread: root.unread; navigation-focus: root.navigation-focus; chat-focus: root.chat-focus; more-focus: root.more-focus; toggle-navigation => { root.toggle-navigation(); } toggle-chat => { root.toggle-chat(); } more => { root.more(); } leave => { root.leave(); } }
     }

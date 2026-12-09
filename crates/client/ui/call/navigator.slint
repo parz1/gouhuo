@@ -82,7 +82,7 @@ export component ChannelNavigator inherits Rectangle {
                         }
                         if root.renaming != row.id || !row.is-channel || !row.can-edit: Rectangle {
                             height: row.is-channel ? 34px : 32px;
-                            border-radius: 6px;
+                            border-radius: Theme.radius;
                             border-width: list-focus.has-focus && root.cursor-id == row.id && root.cursor-channel == row.is-channel ? 2px : 0px;
                             border-color: Theme.accent;
                             background: row.is-channel && row.is-current ? Theme.active-surface : row-touch.has-hover ? Theme.hover : transparent;
@@ -113,9 +113,9 @@ export component ChannelNavigator inherits Rectangle {
                                     height: 14px;
                                     colorize: !root.stale && (row.is-me ? root.sending : row.speaking) ? Theme.speaking : row.deafened || row.muted ? Theme.accent : Theme.dim;
                                 } }
-                                Text { text: row.name; min-width: 0; horizontal-stretch: 1; overflow: elide; color: Theme.text; font-size: 13px; font-weight: row.is-channel ? 600 : 400; vertical-alignment: center; }
-                                if row.is-me: Text { text: "我"; color: Theme.accent; font-size: 11px; vertical-alignment: center; }
-                                if row.is-channel: Text { text: row.count; color: Theme.dim; font-size: 11px; vertical-alignment: center; }
+                                Text { text: row.name; min-width: 0; horizontal-stretch: 1; overflow: elide; color: Theme.text; font-size: Theme.body-size; font-weight: row.is-channel ? 600 : 400; vertical-alignment: center; }
+                                if row.is-me: Text { text: "我"; color: Theme.accent; font-size: Theme.small-size; vertical-alignment: center; }
+                                if row.is-channel: Text { text: row.count; color: Theme.dim; font-size: Theme.small-size; vertical-alignment: center; }
                                 if !row.is-channel && !row.is-me && row.volume != 100: Text { text: row.volume == 0 ? "静音" : row.volume + "%"; color: Theme.accent; font-size: 10px; vertical-alignment: center; }
                                 // 网络差才写字，好的时候只亮三格 —— 名单是给人扫一眼的。
                                 if !row.is-channel && row.net-level >= 2: Text { text: row.net-summary; color: row.net-level >= 3 ? Theme.danger : Theme.warn; font-size: 10px; vertical-alignment: center; }
@@ -147,7 +147,7 @@ export component ChannelNavigator inherits Rectangle {
                         if row.is-channel && root.deleting == row.id && row.can-delete: VerticalLayout {
                             padding: 6px;
                             spacing: 6px;
-                            Text { text: "删除「" + row.name + "」？此操作无法撤销，成员和子频道将移至根频道。"; wrap: word-wrap; color: Theme.text; font-size: 12px; }
+                            Text { text: "删除「" + row.name + "」？此操作无法撤销，成员和子频道将移至根频道。"; wrap: word-wrap; color: Theme.text; font-size: Theme.caption-size; }
                             HorizontalLayout {
                                 spacing: 6px;
                                 Btn { label: "取消"; clicked => { root.deleting = -1; list-focus.focus(); } }

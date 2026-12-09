@@ -25,7 +25,7 @@ export component SceneHost inherits Rectangle {
     changed width => { root.resized(self.width, self.height); }
     changed height => { root.resized(self.width, self.height); }
     out property <bool> compact: self.height < 160px;
-    background: #0f1013;
+    background: Theme.scene-bg;
     if !root.compact: Campfire {
         seats: root.seats; waiting: root.waiting; geometry: root.geometry; waiting-talking: root.waiting-talking; transmitting: root.transmitting; stale: root.stale; backdrop: root.backdrop; restore-member: root.restore-member;
         open-member(id) => { root.open-member(id); }

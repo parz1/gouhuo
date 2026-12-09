@@ -22,7 +22,7 @@ component SelfIdentity inherits Rectangle {
     }
     border-width: identity-focus.has-focus ? 2px : 0px;
     border-color: Theme.accent;
-    border-radius: 6px;
+    border-radius: Theme.radius;
     accessible-role: button;
     accessible-label: root.nick + "，我" + (root.net-summary == "" ? "" : "，网络 " + root.net-summary) + "，查看身份详情";
     accessible-action-default => { root.details(); }
@@ -35,7 +35,7 @@ component SelfIdentity inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 width: 32px;
                 height: 32px;
-                border-radius: 8px;
+                border-radius: Theme.card-radius;
                 background: Theme.active-surface; border-width: 1px; border-color: #494035;
                 Image { source: root.stone; width: 100%; height: 100%; image-fit: contain; image-rendering: pixelated; }
             }
@@ -44,8 +44,8 @@ component SelfIdentity inherits Rectangle {
             alignment: center;
             spacing: 2px;
             min-width: 0;
-            Text { text: root.nick; font-weight: 600; height: 18px; min-width: 0; overflow: elide; color: Theme.text; font-size: 13px; }
-            if root.net-summary != "": Text { text: root.net-summary; height: 14px; min-width: 0; overflow: elide; color: root.net-level >= 3 ? Theme.danger : root.net-level == 2 ? Theme.warn : Theme.dim; font-size: 11px; }
+            Text { text: root.nick; font-weight: 600; height: 18px; min-width: 0; overflow: elide; color: Theme.text; font-size: Theme.body-size; }
+            if root.net-summary != "": Text { text: root.net-summary; height: 14px; min-width: 0; overflow: elide; color: root.net-level >= 3 ? Theme.danger : root.net-level == 2 ? Theme.warn : Theme.dim; font-size: Theme.small-size; }
         }
     }
     TouchArea { mouse-cursor: pointer; clicked => { identity-focus.focus(); root.details(); } }
@@ -65,7 +65,7 @@ component InputMeter inherits Rectangle {
             height: 24px;
             spacing: 6px;
             Rectangle { width: 14px; height: 24px; Image { y: 5px; source: @image-url("icons/mic.svg"); width: 14px; height: 14px; colorize: Theme.dim; } }
-            Text { text: root.available ? "麦克风输入" : "输入未就绪"; min-width: 0; height: 24px; vertical-alignment: center; overflow: elide; color: Theme.dim; font-size: 12px; }
+            Text { text: root.available ? "麦克风输入" : "输入未就绪"; min-width: 0; height: 24px; vertical-alignment: center; overflow: elide; color: Theme.dim; font-size: Theme.caption-size; }
         }
         Rectangle {
             height: 16px;
@@ -111,7 +111,7 @@ component TalkModeEntry inherits Rectangle {
     }
     HorizontalLayout {
         spacing: 6px;
-        Text { text: root.label; height: 24px; min-width: 0; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; color: Theme.text; font-size: 12px; }
+        Text { text: root.label; height: 24px; min-width: 0; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; color: Theme.text; font-size: Theme.caption-size; }
         Rectangle {
             width: 14px;
             height: 24px;
@@ -147,7 +147,7 @@ component TalkStatus inherits Rectangle {
             height: 16px;
             spacing: 6px;
             Rectangle { width: 6px; height: 16px; Rectangle { x: 0; y: 5px; width: 6px; height: 6px; border-radius: 3px; background: root.sending ? Theme.speaking : Theme.dim; } }
-            Text { text: root.rebinding ? "按键完成 · 点击取消" : root.ptt && root.status == "等待按键" && root.key-label != "" ? "等待 " + root.key-label : root.status; min-width: 0; height: 16px; vertical-alignment: center; overflow: elide; color: root.sending ? Theme.speaking : Theme.dim; font-size: 11px; }
+            Text { text: root.rebinding ? "按键完成 · 点击取消" : root.ptt && root.status == "等待按键" && root.key-label != "" ? "等待 " + root.key-label : root.status; min-width: 0; height: 16px; vertical-alignment: center; overflow: elide; color: root.sending ? Theme.speaking : Theme.dim; font-size: Theme.small-size; }
         }
     }
 }

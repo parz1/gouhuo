@@ -16,13 +16,13 @@ export component ChatPane inherits Rectangle {
                 padding: 14px;
                 spacing: 14px;
                 alignment: start;
-                if root.lines.length == 0: Text { text: "发个链接、报个坐标。频道文字在离开后清除。"; color: Theme.dim; font-size: 12px; wrap: word-wrap; }
+                if root.lines.length == 0: Text { text: "发个链接、报个坐标。频道文字在离开后清除。"; color: Theme.dim; font-size: Theme.caption-size; wrap: word-wrap; }
                 for line in root.lines: VerticalLayout {
                     spacing: 3px;
                     HorizontalLayout {
                         spacing: 8px;
-                        Text { text: line.sender; min-width: 0; overflow: elide; color: line.is-me ? Theme.accent : Theme.text; font-size: 13px; font-weight: 600; }
-                        Text { text: line.time; vertical-alignment: center; color: Theme.dim; font-size: 11px; }
+                        Text { text: line.sender; min-width: 0; overflow: elide; color: line.is-me ? Theme.accent : Theme.text; font-size: Theme.body-size; font-weight: 600; }
+                        Text { text: line.time; vertical-alignment: center; color: Theme.dim; font-size: Theme.small-size; }
                     }
                     Text { text: line.body; color: Theme.text; font-size: 14px; wrap: word-wrap; }
                 }
