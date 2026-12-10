@@ -18,7 +18,8 @@ fn main() -> Result<(), slint::PlatformError> {
     let app = App::new()?;
     let fixture = fixture::Fixture::install(&app);
     app.window().set_size(slint::LogicalSize::new(760.0, 520.0));
-    app.set_current_version(env!("CARGO_PKG_VERSION").into());
+    app.global::<Updates>()
+        .set_current_version(env!("CARGO_PKG_VERSION").into());
     if std::env::args().any(|arg| arg == "--minimum") {
         app.window().set_size(slint::LogicalSize::new(400.0, 360.0));
     }

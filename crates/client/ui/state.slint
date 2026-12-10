@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// 界面状态，按领域分成几个 global。
+//
+// 以前所有状态都挂在 App 根组件上，再一条条转发给首页、通话页、设置页：
+// 加一个设置项要改四处（子组件、App 声明、App 转发、Rust）。现在 Rust 直接
+// 读写 `app.global::<HomeState>()`，页面直接引用 `HomeState.xxx`，App 不再中转。
+//
+// 每个 global 只放一个页面或一个领域的东西；跨页面共用的放 Session。
+
+import { Row, ChatRow } from "call/types.slint";
+import { Seat, SeatGeometry } from "campfire.slint";
+
+/// 首页下面那一排里的一个服务器。
+export struct ServerRow {
+    /// 在存下来的服务器里排第几。点它、移除它的时候原样传回去。
+    id: int,
+    name: string,
+    address: string,
+    /// 上次什么时候来的，拼好的字。
+    used: string,
+}
+
+/// 跨页面共用的：我是谁，连没连上。
+export global Session {
+    in-out property <string> nick;
+    in property <string> my-fingerprint;
+    in-out property <bool> connected: false;
+    /// 连接断了、正在自己重连时的说明。空表示没在重连。
+    ///
+    /// 重连期间**留在频道界面上**，不退回登录页：名单保持断之前的样子，
+    /// 顶上一条说明加一个取消按钮。退回登录页的话，网络抖一下用户就以为
+    /// 自己被踢了，而且会下意识去点「加入」—— 那恰恰是不用做的事。
+    in property <string> reconnecting;
+}
+
+/// 首页：回到上次的服务器，或者加入一个新的。
+///
+/// 「加入」要经过的几步在首页上原地换，不弹窗、不跳页：
+///
+///   输地址  →  （裸地址）核对指纹  →  （私人服务器）加入码  →  进去了
+///
+/// 每一步停在哪儿由 Rust 那边说了算（home-mode），界面只管把它画出来。
+/// 为什么要这几步、各自防的是什么，见 src/join.rs。
+export global HomeState {
+    // ---- 现在停在哪一步 ----
+    in-out property <bool> connecting: false;
+    /// 正在连的时候，具体在干什么（「正在查找加入页…」）。
+    in property <string> connect-stage;
+    /// 0 首页；1 输地址；2 要加入码；3 核对指纹；4 网络体检。
+    in-out property <int> home-mode: 0;
+
+    // ---- 上面那一大块说的是哪个服务器 ----
+    /// 有没有可说的：存过服务器，或者正在加入某一个。没有就直接是输地址的框。
+    in property <bool> has-hero: false;
+    in property <bool> has-servers: false;
+    /// 是存下来的第几个；-1 表示是个还没存过的（正在加入、或者刚失败的）。
+    in property <int> hero-id: -1;
+    in property <string> hero-name;
+    in property <string> hero-address;
+    in property <string> hero-used;
+    in property <[ServerRow]> other-servers;
+
+    // ---- 各一步要用的 ----
+    in-out property <string> address-input;
+    in property <string> address-hint;
+    in property <bool> address-bad: false;
+    in-out property <string> join-code;
+    /// 刚才给的加入码服务端不认。
+    in property <bool> code-rejected: false;
+    in property <string> trust-fingerprint;
+    in property <string> error-headline;
+    in property <string> error-advice;
+    /// 错在证书对不上：给一个「重新验证」的出路。
+    in property <bool> error-can-reverify: false;
+    /// 首页上那堆火的像素图，Rust 那边按画面大小画好。
+    in property <image> home-fire;
+    callback home-fire-resized(length, length);
+
+    // ---- 网络体检（home-mode 4）----
+    // 不进频道，只量这台电脑到这台服务器的 TCP / TLS / UDP。结果是一段能直接
+    // 复制给服主的文字。流程在 src/home.rs 的 begin_check，量法在 client-core::netcheck。
+    in property <bool> checking;
+    in property <string> check-stage;
+    in property <int> check-percent;
+    in property <string> check-headline;
+    /// 0 没结论、1 好、2 有波动、3 差。只管颜色。
+    in property <int> check-level;
+    in property <string> check-text;
+    in property <string> check-saved;
+    callback check-network();
+    callback cancel-check();
+    callback save-check();
+    callback close-check();
+
+    // ---- 动作 ----
+    /// 按一条邀请链接加入（点链接启动、别的实例转交过来的）。
+    callback join-link(string);
+    /// 加入存下来的第 n 个服务器。
+    callback join-saved(int);
+    /// 按 address-input 里输的东西加入。
+    callback join-address();
+    /// 地址框里的字变了：认一下是什么，更新下面那行提示。
+    callback address-edited(string);
+    /// 用户填好了加入码。
+    callback submit-code();
+    /// 用户核对过指纹了。
+    callback trust-server();
+    /// 不加入了（连到一半、问加入码、核对指纹时都能取消）。
+    callback cancel-join();
+    callback retry-join();
+    /// 证书对不上：重新取一次这台服务器的指纹。
+    callback reverify-server();
+    callback forget-server(int);
+}
+
+/// 偏好：进出提示、点 × 怎么办、要不要自动查更新。改了就存盘，所以每项都是
+/// 「界面显示的值」加一个「用户要改成什么」的回调，由 Rust 存好再写回来。
+export global Prefs {
+    // ---- 进出提示 ----
+    in-out property <bool> cue-sounds: true;
+    in-out property <bool> announce-names: false;
+    /// 提示音和念名字的音量，0–1。
+    in-out property <float> cue-volume: 0.6;
+    callback set-cue-sounds(bool);
+    callback set-announce-names(bool);
+    callback set-cue-volume(float);
+    /// 音量滑条拖完了，存盘。
+    callback save-cue-volume();
+    /// 照着「阿狸进来了」的样子响一遍，调音量用。
+    callback preview-cues();
+
+    /// 点 × 时怎么办：0 每次问，1 收到托盘，2 退出。
+    in-out property <int> close-action: 0;
+    callback set-close-action(int);
+
+    in-out property <bool> check-updates: true;
+    callback set-check-updates(bool);
+}
+
+/// 版本更新：查到了什么、通话页要不要提醒、更新对话框开没开。
+export global Updates {
+    in property <string> current-version;
+    /// 有新版本时是它的版本号，没有是空的。
+    in-out property <string> latest-version;
+    /// 通话页里那条「有新版本」提醒说的版本；用户点「这次不提示」就清空。
+    in-out property <string> reminder-version;
+    /// 0 未检查，1 检查中，2 已是最新，3 有更新，4 检查失败。
+    in-out property <int> status: 0;
+    /// 这次启动已经成功查过一次。
+    in property <bool> checked: false;
+    in property <string> error;
+    in property <string> notes;
+    in property <string> source;
+    in property <bool> has-download: false;
+    in-out property <bool> show-dialog: false;
+    callback check-now();
+    /// 打开发布页。
+    callback open-release-page();
+    /// 下载安装包。
+    callback download-installer();
+}
+
+/// 连接历史：断线原因和重连结果的本机记录。
+export global History {
+    in property <string> summary;
+    in property <string> report;
+    in property <string> warning;
+    in property <string> status;
+    in property <bool> busy: false;
+    in property <bool> available: false;
+    /// 清除确认框开没开。
+    in-out property <bool> show-clear: false;
+    /// 每加一，连接历史页把焦点放回「清除」按钮（确认框关掉之后）。
+    in-out property <int> focus-epoch: 0;
+    callback refresh();
+    callback export();
+    callback clear();
+}
+
+/// 一次麦克风检测的结果。
+export struct ScanRow {
+    name: string,
+    verdict: string,
+    /// 真的收到人声了。
+    ok: bool,
+    /// WASAPI 的设备 id。
+    ///
+    /// **带 id 而不是下拉框里的序号**：序号要靠两次列举的顺序一致才对得上，
+    /// 对不上就会悄悄选中别的设备 —— 用户点了 A 结果用上了 B，
+    /// 而界面上什么都不会说。
+    id: string,
+}
+
+/// 麦克风、扬声器和说话方式。通话页的底栏和设置页的「音频与说话」看的是同一份，
+/// 所以放在一个 global 里，而不是从 App 分别发给两边。
+export global Audio {
+    in-out property <bool> self-muted: false;
+    in-out property <bool> self-deafened: false;
+    callback toggle-mute();
+    callback toggle-deafen();
+
+    // ---- 说话方式 ----
+    /// 按住说话（true）还是语音激活。
+    in-out property <bool> ptt-mode: false;
+    /// 按住说话绑的键，给人看的名字。空表示还没绑。
+    in property <string> ptt-label;
+    /// 正在等用户按一个键。
+    in property <bool> rebinding: false;
+    callback set-ptt-mode(bool);
+    callback rebind-ptt();
+    callback cancel-rebind();
+    /// 语音激活的阈值，跟 input-level 同一把尺子。
+    in-out property <float> vad-level;
+    callback set-vad(float);
+
+    // ---- 麦克风 ----
+    /// 麦克风电平，已经从分贝映射成 0–1。
+    in property <float> input-level;
+    in property <bool> input-available: false;
+    in property <bool> render-available: false;
+    /// 现在在不在往外发。
+    in property <bool> transmitting: false;
+    /// 试听自己的麦。
+    in property <bool> monitoring: false;
+    callback toggle-monitor();
+    /// 设备下拉框的内容，第 0 项永远是「系统默认」。
+    in property <[string]> capture-devices;
+    in property <[string]> render-devices;
+    in-out property <int> capture-index: 0;
+    in-out property <int> render-index: 0;
+    /// 实际打开的那个采集设备叫什么。可能跟选的不一样（选的那个没了）。
+    in property <string> capture-in-use;
+    /// 实际用的是不是虚拟声卡。是的话要提醒 —— 没在路由的虚拟麦是纯静音的。
+    in property <bool> capture-is-virtual: false;
+    callback pick-capture(int);
+    callback pick-render(int);
+    callback pick-capture-id(string);
+    /// 正在挨个试麦克风。
+    in property <bool> scanning: false;
+    in property <[ScanRow]> scan-results;
+    callback scan-microphones();
+
+    /// 语音那边出的错（设备打不开、采样率不对）。要能直接显示给用户。
+    in property <string> voice-error;
+    in property <string> processor-warning;
+    callback retry-voice();
+}
+
+/// 封禁名单里的一条。
+export struct BanRow {
+    name: string,
+    /// 什么时候、谁封的、为什么，拼好的一行。
+    detail: string,
+    /// 公钥的 base32。解封时原样传回去。
+    key: string,
+}
+
+/// 在频道里的那一屏：谁在、谁在说、聊天、诊断，以及这一屏自己的开合状态。
+/// 离开频道时 App 的 reset-call-view 把开合状态归零，别把上一个服务器的
+/// 草稿和已读位置带进下一个。
+export global Call {
+    /// 频道树顶上那一行：加入页给的名字，没有就是地址。
+    in property <string> server-name: "篝火";
+    /// 我所在的频道叫什么，篝火上面那一栏显示。
+    in property <string> channel-name;
+    in property <int> channel-count;
+    in property <[Row]> rows;
+    in property <[ChatRow]> chat;
+    /// 篝火：固定 8 条，第 n 条是 n 号座位。见 campfire.slint。
+    in property <[Seat]> seats;
+    /// 座位满了之后来的人。
+    in property <[Seat]> waiting;
+    in property <bool> waiting-talking: false;
+    in property <[SeatGeometry]> scene-geometry;
+    /// 篝火的像素底图，Rust 那边按画面大小画好。
+    in property <image> campfire-backdrop;
+    /// 篝火画面大小变了，要重画底图和石头。
+    callback campfire-resized(length, length);
+
+    // ---- 我 ----
+    in property <string> self-status;
+    /// 自己的网络状况，底栏身份块上那几个字。
+    in property <string> self-net-summary;
+    in property <int> self-net-level;
+    /// 我能不能建频道（访客不能）。决定显不显示列表底部那一行。
+    in property <bool> can-create-channel: false;
+    /// 我是不是管理员。决定显不显示封禁名单。
+    in property <bool> is-admin: false;
+    in property <[BanRow]> bans;
+    /// 参数是公钥的 base32，见 BanRow.key。
+    callback unban(string);
+
+    // ---- 通路 ----
+    /// Rust view-model projection; CallPage only renders this summary.
+    in property <string> recovery-message;
+    // UDP 通不通。不通的时候要让用户看见，而不是让他纳闷为什么没声音。
+    in property <bool> tcp-voice;
+    in property <bool> udp-ok: false;
+    in property <bool> udp-failed: false;
+    in property <string> quality-warning;
+    in property <string> voice-notice;
+    in property <string> diagnostics;
+    in-out property <bool> diagnostic-recording: true;
+    in property <string> diagnostic-export-status;
+    callback set-diagnostic-recording(bool);
+    callback export-diagnostics();
+    callback show-diagnostics();
+
+    // ---- 成员 ----
+    in-out property <int> member-id: -1;
+    in property <Row> member-data;
+    callback open-member(int);
+    callback join-channel(int);
+    /// 建频道。参数是频道名，界面这边已经 trim 过并挡掉了空串。
+    callback create-channel(string);
+    callback delete-channel(int);
+    callback rename-channel(int, string);
+    /// 单独调某个人的音量：(会话 id, 滑条上的原始值)。取整和吸附在 Rust 那边做。
+    callback set-user-volume(int, float);
+    /// 拖完了，存盘。拖动过程中不存 —— 一次拖动会触发几十次 changed。
+    callback save-user-volumes();
+    callback kick-user(int);
+    callback ban-user(int);
+    /// (会话 id, 角色在下拉框里的序号：0 访客 1 成员 2 频道管理 3 管理员)
+    callback set-role(int, int);
+    callback leave();
+
+    // ---- 这一屏的开合，纯界面状态 ----
+    /// 窄窗口时：现在显示的是不是频道树。
+    in-out property <bool> tree-open: false;
+    /// 右边显示文字聊天还是篝火。
+    in-out property <bool> chat-open: false;
+    in-out property <bool> diagnostics-open: false;
+    in-out property <string> draft;
+    callback send-text();
+    /// 上次看聊天时有几条，用来判断有没有没看过的。
+    ///
+    /// 按条数比，所以聊天记录攒满（client-core 的 MAX_CHAT_LINES）以后
+    /// 新消息就不提示了。一次开黑攒不到两百条，先这样。
+    in-out property <int> chat-seen: 0;
+}

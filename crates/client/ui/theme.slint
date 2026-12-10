@@ -13,20 +13,41 @@ export global Theme {
     out property <color> raised: #23262d;
     out property <color> hover: #2a2e36;
     out property <color> line: #2e323a;
+    /// 篝火场景和首页那条火后面的底，比 bg 再黑一点。
+    out property <color> scene-bg: #0f1013;
 
     out property <color> text: #e6e8ec;
-    out property <color> dim: #868c96;
-    out property <color> faint: #5b616b;
+    out property <color> dim: #aab0b6;
+    out property <color> faint: #9299a2;
 
-    out property <color> accent: #5b8def;
-    out property <color> accent-hover: #6f9bf2;
+    out property <color> accent: #e7ad58;
+    out property <color> accent-hover: #f2c680;
     out property <color> speaking: #3fbf6d;
     out property <color> danger: #e05a52;
     out property <color> warn: #d9a441;
 
-    out property <length> radius: 8px;
+    out property <color> on-accent: #211a10;
+    out property <color> active-surface: #302b25;
+    /// 报错框和警告框的底色与描边。
+    out property <color> danger-surface: #2a1d1d;
+    out property <color> danger-line: #4a2b28;
+    out property <color> warn-surface: #2a2417;
+    /// 对话框后面压住整个窗口的那层。
+    out property <color> scrim: #000000b0;
+    /// 选中状态的描边，比 line 暖一点，比 accent 淡得多。
+    out property <color> accent-line: #705436;
+    out property <length> title-size: 22px;
+    out property <length> heading-size: 18px;
+    out property <length> body-size: 13px;
+    out property <length> caption-size: 12px;
+    out property <length> small-size: 11px;
+    /// 控件的圆角；卡片和弹层用 card-radius。
+    out property <length> radius: 6px;
+    out property <length> card-radius: 8px;
     out property <length> gap: 8px;
     out property <length> pad: 14px;
+    /// 通话页标题栏和频道树顶栏共用的高度。
+    out property <length> header-height: 48px;
 
     // 中文字形要专门指定，不然会落到一个字重不对的回退字体上。
     out property <string> font: "Microsoft YaHei UI";
@@ -34,9 +55,26 @@ export global Theme {
 
 export component Btn inherits Rectangle {
     in property <string> label;
+    /// 可选图标，放在文字左边；没有文字时单独居中。
+    in property <image> icon;
+    /// 图标按文字颜色着色。像素石头这类本来就有颜色的图传 false。
+    in property <bool> tint-icon: true;
+    /// 主操作：实心强调色。
     in property <bool> primary: false;
+    /// 处于选中 / 开启状态：浅强调底、强调色字。
+    in property <bool> selected: false;
+    /// 危险操作：红字红图标。
+    in property <bool> danger: false;
+    /// 安静：没底没边，悬停才显出来。放在工具栏里不抢眼。
+    in property <bool> quiet: false;
     in property <bool> enabled: true;
+    /// 每加一就把焦点拉到这个按钮上。浮层关掉后把焦点还回来用的。
+    in property <int> focus-epoch: 0;
     callback clicked();
+    /// 拿到键盘焦点了。
+    callback focused();
+    out property <bool> has-focus: keyboard.has-focus;
+    changed focus-epoch => { if (root.enabled) { keyboard.focus(); } }
 
     // 告诉读屏软件（和 Windows 的 UI 自动化）这是个按钮、叫什么、按下去做什么。
     // 不写的话，整个界面对读屏软件来说一个按钮都没有。
@@ -45,10 +83,9 @@ export component Btn inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
     forward-focus: keyboard;
-    border-width: keyboard.has-focus ? 2px : 0px;
-    border-color: Theme.accent-hover;
     keyboard := FocusScope {
         enabled: root.enabled;
+        changed has-focus => { if (self.has-focus) { root.focused(); } }
         key-pressed(event) => {
             if (event.text == " " || event.text == Key.Return || event.text == "\n") {
                 root.clicked();
@@ -59,24 +96,54 @@ export component Btn inherits Rectangle {
     }
 
     height: 36px;
+    min-width: 0;
     border-radius: Theme.radius;
+    border-width: keyboard.has-focus ? 2px : root.primary || root.quiet ? 0px : 1px;
+    border-color: keyboard.has-focus ? Theme.accent-hover : root.selected ? Theme.accent-line : Theme.line;
     background: !root.enabled
-        ? Theme.raised
+        ? (root.quiet ? transparent : Theme.raised)
         : root.primary
-            ? (touch.has-hover ? Theme.accent-hover : Theme.accent)
-            : (touch.has-hover ? Theme.hover : Theme.raised);
+            ? (touch.pressed ? Theme.accent : touch.has-hover ? Theme.accent-hover : Theme.accent)
+            : root.selected ? Theme.active-surface
+            : touch.has-hover ? Theme.hover
+            : root.quiet ? transparent : Theme.raised;
     animate background { duration: 120ms; }
 
-    Text {
-        text: root.label;
-        color: root.enabled ? (root.primary ? #ffffff : Theme.text) : Theme.faint;
-        font-family: Theme.font;
-        font-size: 14px;
-        overflow: elide;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        width: 100%;
-        height: 100%;
+    property <color> fg: !root.enabled ? Theme.faint
+        : root.primary ? Theme.on-accent
+        : root.danger ? Theme.danger
+        : root.selected ? Theme.accent-hover
+        : Theme.text;
+
+    HorizontalLayout {
+        padding-left: root.label == "" ? 0px : 8px;
+        padding-right: root.label == "" ? 0px : 8px;
+        spacing: root.icon.width > 0 && root.label != "" ? 6px : 0px;
+        alignment: center;
+        if root.icon.width > 0: Rectangle {
+            width: 16px;
+            height: 100%;
+            Image {
+                source: root.icon;
+                x: 0;
+                width: 16px;
+                height: 16px;
+                y: (parent.height - self.height) / 2;
+                colorize: root.tint-icon ? root.fg : transparent;
+            }
+        }
+        if root.label != "": Text {
+            text: root.label;
+            min-width: 0;
+            color: root.fg;
+            font-family: Theme.font;
+            font-size: Theme.body-size;
+            font-weight: root.primary || root.selected ? 600 : 400;
+            overflow: elide;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            height: 100%;
+        }
     }
 
     touch := TouchArea {
@@ -105,11 +172,13 @@ export component Field inherits Rectangle {
     // 用户根本不知道该往里填什么 —— 邀请链接那个框尤其如此。
     Text {
         x: 12px;
+        width: parent.width - 24px;
+        overflow: elide;
         visible: root.text == "";
         text: root.placeholder;
         color: Theme.faint;
         font-family: Theme.font;
-        font-size: 14px;
+        font-size: Theme.body-size;
         vertical-alignment: center;
         height: 100%;
     }
@@ -121,7 +190,7 @@ export component Field inherits Rectangle {
         text <=> root.text;
         color: Theme.text;
         font-family: Theme.font;
-        font-size: 14px;
+        font-size: Theme.body-size;
         vertical-alignment: center;
         single-line: true;
         input-type: root.password ? InputType.password : InputType.text;
@@ -177,5 +246,110 @@ export component LevelBar inherits Rectangle {
         width: 2px;
         height: parent.height;
         background: Theme.text;
+    }
+}
+
+/// 一块面板：深一点的底、细边、大圆角。设置页、更新页、首页报告都是它。
+/// 内容直接写在里面，按纵向排。
+export component Card inherits Rectangle {
+    in property <length> inset: 16px;
+    in property <length> gap: 14px;
+    background: Theme.panel;
+    border-radius: Theme.card-radius;
+    border-width: 1px;
+    border-color: Theme.line;
+    VerticalLayout {
+        padding: root.inset;
+        spacing: root.gap;
+        @children
+    }
+}
+
+/// 一条要停下来看的提示：报错是红的，其余是黄的警告。
+/// 不弹窗，占住位置一起显示 —— 弹窗一关用户就想不起来刚才说了什么。
+export component Notice inherits Rectangle {
+    in property <bool> danger: false;
+    /// 可选的一行粗体标题；有标题时正文用灰色。
+    in property <string> title;
+    in property <string> text;
+    property <color> tone: root.danger ? Theme.danger : Theme.warn;
+    background: root.danger ? Theme.danger-surface : Theme.warn-surface;
+    border-radius: Theme.radius;
+    border-width: root.danger ? 1px : 0px;
+    border-color: Theme.danger-line;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 5px;
+        if root.title != "": Text {
+            text: root.title;
+            color: root.tone;
+            font-size: 14px;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.text;
+            color: root.title != "" ? Theme.dim : root.tone;
+            font-size: Theme.caption-size;
+            wrap: word-wrap;
+        }
+    }
+}
+
+/// 盖在整个窗口上的对话框：遮罩、居中面板、标题、Esc 和点遮罩关闭。
+/// 内容写在里面，按纵向排。要接管别的按键（比如 Tab）就实现 keys。
+export component Dialog inherits Rectangle {
+    in property <string> title;
+    /// 标题右边要不要一个 ×。
+    in property <bool> closable: false;
+    /// 点遮罩或按 Esc 能不能关掉。必须二选一的问题传 false。
+    in property <bool> dismissable: true;
+    in property <length> dialog-width: 420px;
+    /// 0 表示按内容高度。里面有要滚动的东西时给个定值。
+    in property <length> dialog-height: 0px;
+    /// 边框用强调色，标记「有好消息」。
+    in property <bool> accent: false;
+    /// 打开时把焦点放到对话框上。子内容想自己定焦点就传 false。
+    in property <bool> focus-self: true;
+    callback dismiss();
+    /// Esc 之外的按键先问这里；返回 reject 就照常冒泡。
+    callback keys(KeyEvent) -> EventResult;
+    background: Theme.scrim;
+    forward-focus: dialog-keys;
+    init => { if (root.focus-self) { dialog-keys.focus(); } }
+    dialog-keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape && root.dismissable) { root.dismiss(); return accept; }
+            return root.keys(event);
+        }
+        // 吃掉点在遮罩上的点击，别漏到下面的界面去。
+        TouchArea { clicked => { if (root.dismissable) { root.dismiss(); } } }
+        Rectangle {
+            width: min(root.dialog-width, root.width - 32px);
+            height: root.dialog-height > 0px ? min(root.dialog-height, root.height - 32px) : box.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Theme.panel;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: root.accent ? Theme.accent-line : Theme.line;
+            TouchArea { }
+            box := VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+                if root.title != "": HorizontalLayout {
+                    Text {
+                        text: root.title;
+                        color: Theme.text;
+                        font-size: Theme.heading-size;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    if root.closable: Btn { width: 36px; label: "×"; accessible-label: "关闭"; clicked => { root.dismiss(); } }
+                }
+                @children
+            }
+        }
     }
 }

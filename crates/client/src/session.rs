@@ -31,6 +31,8 @@ pub(crate) fn on_connected(
     nick: &str,
     server: join::Known,
 ) {
+    let session = app.global::<Session>();
+    let call = app.global::<Call>();
     let presented_at = std::time::Instant::now();
     ui_timing::mark_frame(ui_timing::FramePhase::CallEnter);
     app.invoke_reset_call_view();
@@ -39,7 +41,7 @@ pub(crate) fn on_connected(
         let roster = client.roster();
         roster.name_of(roster.me)
     };
-    app.set_nick(if actual.is_empty() {
+    session.set_nick(if actual.is_empty() {
         nick.into()
     } else {
         actual.into()
@@ -63,7 +65,7 @@ pub(crate) fn on_connected(
         locked.recovery = client_runtime::health::CallHealth::default();
         locked.recovery_epoch = Some(std::time::Instant::now());
         locked.recovery_history.clear();
-        locked.settings.nick = app.get_nick().to_string();
+        locked.settings.nick = session.get_nick().to_string();
         locked.settings.remember_server(
             &server.invite,
             &server.name,
@@ -75,16 +77,17 @@ pub(crate) fn on_connected(
         locked.pending = None;
     }
     // 频道树顶上那一行：加入页给的名字，没有就是地址。
-    app.set_server_name(server.title().into());
+    call.set_server_name(server.title().into());
     // 首页收拾干净，离开频道回来时是它平常的样子。
-    app.set_home_mode(0);
-    app.set_address_input("".into());
-    app.set_address_hint("".into());
-    app.set_address_bad(false);
-    app.set_join_code("".into());
+    let home = app.global::<HomeState>();
+    home.set_home_mode(0);
+    home.set_address_input("".into());
+    home.set_address_hint("".into());
+    home.set_address_bad(false);
+    home.set_join_code("".into());
     clear_join_error(app);
     refresh_home(app, state);
-    app.set_member_id(-1);
+    call.set_member_id(-1);
     if let Some(runtime) = current_runtime(state) {
         runtime.set_self_state(false, false);
         runtime.set_transmitting(false);
@@ -100,10 +103,11 @@ pub(crate) fn on_connected(
 
 /// 手动生成快照；不包含邀请凭据、身份密钥或聊天内容。
 pub(crate) fn diagnostics(app: &App, state: &Arc<Mutex<State>>) -> String {
+    let audio = app.global::<Audio>();
     let locked = state.lock().expect("state poisoned");
-    let output = app
+    let output = audio
         .get_render_devices()
-        .row_data(app.get_render_index().max(0) as usize)
+        .row_data(audio.get_render_index().max(0) as usize)
         .unwrap_or_default();
     let mut text = format!(
         "篝火 {} / 协议 {} / {}
@@ -115,15 +119,15 @@ pub(crate) fn diagnostics(app: &App, state: &Arc<Mutex<State>>) -> String {
         env!("CARGO_PKG_VERSION"),
         protocol::control::PROTOCOL_VERSION,
         std::env::consts::OS,
-        if app.get_connected() {
+        if app.global::<Session>().get_connected() {
             "已连接"
         } else {
             "未连接"
         },
-        app.get_capture_in_use(),
+        audio.get_capture_in_use(),
         output,
-        app.get_self_muted(),
-        app.get_self_deafened()
+        audio.get_self_muted(),
+        audio.get_self_deafened()
     );
     if let Some(runtime) = locked.runtime.as_ref() {
         text.push_str(&format!(
@@ -186,14 +190,15 @@ pub(crate) fn diagnostics(app: &App, state: &Arc<Mutex<State>>) -> String {
             client.server_udp_received()
         ));
     }
+    let home = app.global::<HomeState>();
     text.push_str(&format!(
         "语音提示：{} {}
 连接提示：{} {}
 ",
-        app.get_voice_error(),
-        app.get_voice_notice(),
-        app.get_error_headline(),
-        app.get_error_advice()
+        audio.get_voice_error(),
+        app.global::<Call>().get_voice_notice(),
+        home.get_error_headline(),
+        home.get_error_advice()
     ));
     if !locked.recovery_history.is_empty() {
         text.push_str("最近连接恢复记录（本次加入后的秒数）：\n");
@@ -278,7 +283,8 @@ pub(crate) fn spawn_status_poll(weak: slint::Weak<App>, state: Arc<Mutex<State>>
         SlintAdapter::apply_audio(&app, &view);
         update_tray(&view, client.as_ref());
 
-        let ptt_needed = app.get_rebinding() || (client.is_some() && view.self_state.ptt_mode);
+        let ptt_needed =
+            app.global::<Audio>().get_rebinding() || (client.is_some() && view.self_state.ptt_mode);
         PTT_TIMER.with(|slot| {
             if let Some(timer) = slot.borrow().as_ref() {
                 if ptt_needed && !timer.running() {
@@ -464,9 +470,9 @@ pub(crate) fn pump_events(
                             roster.name_of(roster.me)
                         };
                         if !actual.is_empty() {
-                            app.set_nick(actual.into());
+                            app.global::<Session>().set_nick(actual.into());
                         }
-                        app.set_member_id(-1);
+                        app.global::<Call>().set_member_id(-1);
                         if let Some(runtime) = current_runtime(&state) {
                             runtime.clear_volumes();
                         }
@@ -520,9 +526,10 @@ pub(crate) fn pump_events(
                             Ended::Refused {
                                 headline, advice, ..
                             } => {
-                                app.set_error_headline(headline.into());
-                                app.set_error_advice(advice.into());
-                                app.set_error_can_reverify(false);
+                                let home = app.global::<HomeState>();
+                                home.set_error_headline(headline.into());
+                                home.set_error_advice(advice.into());
+                                home.set_error_can_reverify(false);
                                 // 收在托盘里的时候被踢了、被封了、被顶号了：把窗口叫出来，
                                 // 不然用户以为自己还在频道里，一直对着空气说话。
                                 let _ = app.show();

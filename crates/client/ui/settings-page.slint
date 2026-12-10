@@ -1,0 +1,386 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { Theme, Btn, Dot, LevelBar, Card, Notice } from "theme.slint";
+import { Prefs, Updates, Audio, Session } from "state.slint";
+import { ScrollView, Slider, ComboBox } from "std-widgets.slint";
+import { SettingsSidebar } from "settings-sidebar.slint";
+import { UpdatePanel } from "settings-update.slint";
+import { HistoryPanel } from "settings-history.slint";
+
+// 设置页：左边分类导航，右边当前分类的内容。
+//
+// **连不连服务器都能开** —— 「我的麦克风好不好使」这个问题，
+// 恰恰在连不上的时候最想知道：是我麦克风坏了，还是服务器的问题？
+//
+// 这里只管画和转发。每个属性是什么意思、谁来喂，见 app.slint 里同名的那一个。
+// 盖在整个窗口上的两个对话框（清除历史、更新详情）留在 app.slint，
+// 这里只发回调请 App 打开。
+export component SettingsPage inherits HorizontalLayout {
+    in-out property <int> settings-tab;
+    /// 点了左上角的返回。
+    callback back();
+    callback settings-category-changed(int);
+    property <length> settings-sidebar-width: root.width < 600px ? 112px : 196px;
+
+    spacing: 0px;
+    SettingsSidebar {
+        width: root.settings-sidebar-width;
+        selected: root.settings-tab;
+        version: Updates.current-version;
+        has-update: Updates.latest-version != "";
+        select(index) => {
+            if (root.settings-tab != index) {
+                settings-scroll.content-y = 0px;
+                settings-scroll.content-x = 0px;
+                root.settings-tab = index;
+                root.settings-category-changed(index);
+            }
+        }
+        back => { root.back(); }
+    }
+    Rectangle { width: 1px; background: Theme.line; }
+    settings-scroll := ScrollView {
+        vertical-stretch: 1;
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                // 内容宽度随左侧导航和窗口大小变化。
+                width: min(680px, root.width - root.settings-sidebar-width - 17px);
+                VerticalLayout {
+                    padding: Theme.pad;
+                    spacing: 16px;
+                    alignment: start;
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text {
+                            text: root.settings-tab == 0 ? "音频与说话" : root.settings-tab == 1 ? "频道通知" : root.settings-tab == 2 ? "使用偏好" : root.settings-tab == 3 ? "版本更新" : "连接历史";
+                            color: Theme.text;
+                            font-size: Theme.title-size;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: root.settings-tab == 0 ? "选择设备、调整说话方式，实时确认麦克风输入。" : root.settings-tab == 1 ? "按你的习惯设置提示音和语音播报。" : root.settings-tab == 2 ? "让篝火按你习惯的方式运行。设置会自动保存。" : root.settings-tab == 3 ? "查看当前版本，检查并获取篝火的最新发布。" : "回看断线原因和重连结果，离线时也能查看。";
+                            color: Theme.dim;
+                            font-size: Theme.body-size;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if root.settings-tab == 0 && Audio.processor-warning != "": Text {
+                        text: Audio.processor-warning; wrap: word-wrap;
+                        color: Theme.warn; font-size: Theme.caption-size;
+                    }
+                    if root.settings-tab == 0: Card {
+                        background: Theme.panel;
+                        border-color: Theme.line;
+                        inset: root.width < 600px ? 12px : 16px;
+                        gap: 14px;
+                        Text {
+                            text: "说话方式";
+                            color: Theme.text;
+                            font-weight: 600;
+                            font-size: Theme.body-size;
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Btn {
+                                label: "语音激活";
+                                selected: !Audio.ptt-mode;
+                                clicked => { Audio.set-ptt-mode(false); }
+                            }
+                            Btn {
+                                label: "按住说话";
+                                selected: Audio.ptt-mode;
+                                clicked => { Audio.set-ptt-mode(true); }
+                            }
+                        }
+
+                        Text {
+                            text: "按住说话的键";
+                            color: Theme.text;
+                            font-weight: 600;
+                            font-size: Theme.body-size;
+                        }
+                        Btn {
+                            label: Audio.rebinding
+                            ? "按一个键…（点这里取消）"
+                            : (Audio.ptt-label == "" ? "还没设置，点这里设" : Audio.ptt-label);
+                            selected: Audio.rebinding;
+                            clicked => {
+                                if (Audio.rebinding) { Audio.cancel-rebind(); }
+                                else { Audio.rebind-ptt(); }
+                            }
+                        }
+                        Text {
+                            text: "键盘任意键，或者鼠标侧键。游戏全屏时也有效，"
+                            + "而且不会把这个键从游戏那边抢走。";
+                            color: Theme.faint;
+                            font-size: Theme.caption-size;
+                            wrap: word-wrap;
+                        }
+
+                        Rectangle { height: 1px; background: Theme.line; }
+
+                        // 设备出的错要**在这一页就看得见**。
+                        //
+                        // 第一版只在「已连接」那个界面里渲染它，于是设置页上设备打不开时
+                        // 用户只看到一个闪一下就灭的麦克风灯，而原因明明已经拿到了。
+                        if Audio.voice-error != "": Notice { danger: true; text: Audio.voice-error; }
+
+                        Text {
+                            text: "麦克风";
+                            color: Theme.text;
+                            font-weight: 600;
+                            font-size: Theme.body-size;
+                        }
+                        ComboBox {
+                            model: Audio.capture-devices;
+                            current-index <=> Audio.capture-index;
+                            selected(v) => { Audio.pick-capture(Audio.capture-index); }
+                        }
+                        // **始终显示现在真正打开的是哪个设备。**
+                        //
+                        // 「系统默认」到底是哪一个，用户是不知道的；而麦克风灯亮不亮、
+                        // 是哪个设备的灯在亮，是他唯一的旁证。这一行把那个旁证坐实。
+                        Text {
+                            text: Audio.capture-in-use == ""
+                            ? "正在打开设备…"
+                            : "正在用：" + Audio.capture-in-use;
+                            color: Theme.faint;
+                            font-size: Theme.caption-size;
+                            wrap: word-wrap;
+                        }
+                        // 玩家机器上默认麦克风经常是 Sonar / Synapse 这类虚拟设备，
+                        // 而它们没在路由的时候是纯静音的。必须说出来。
+                        if Audio.capture-is-virtual: Text {
+                            text: "这是个虚拟声卡。这类设备没在路由的时候是纯静音的，"
+                            + "条子不动就换一个带「麦克风」字样的真设备试试。";
+                            color: Theme.warn;
+                            font-size: Theme.caption-size;
+                            wrap: word-wrap;
+                        }
+                        LevelBar {
+                            level: Audio.input-level;
+                            threshold: Audio.vad-level;
+                            active: Audio.transmitting;
+                            show-threshold: !Audio.ptt-mode;
+                        }
+                        Text {
+                            text: !Session.connected
+                            ? (Audio.input-level < 0.02 ? "没收到声音。说句话看看条子动不动。" : "输入正常，未连接频道不会发送。")
+                            : Audio.self-deafened ? "已关闭声音，麦克风也已关闭。"
+                            : Audio.self-muted ? "已闭麦；输入电平仍可检测，声音不会发送。"
+                            : Session.reconnecting != "" ? "正在重连，暂不发送。"
+                            : Audio.transmitting ? "正在发送。"
+                            : Audio.input-level < 0.02 ? "没收到声音。说句话看看条子动不动。"
+                            : Audio.ptt-mode ? (Audio.ptt-label == "" ? "请先绑定说话键。" : "按住说话键时才会发出去。")
+                            : Audio.input-level < Audio.vad-level ? "有输入，尚未达到语音激活阈值。"
+                            : "已达到语音激活阈值，等待发送状态。";
+                            color: Session.connected && !Audio.self-muted && !Audio.self-deafened && !Audio.transmitting && !Audio.ptt-mode && Audio.input-level >= 0.02 && Audio.input-level < Audio.vad-level ? Theme.warn : Theme.faint;
+                            font-size: Theme.caption-size;
+                            wrap: word-wrap;
+                        }
+                        Text { text: "进入通话前可逐个检测麦克风。"; color: Theme.faint; font-size: Theme.caption-size; wrap: word-wrap; }
+                        // 一键把每个麦克风都试一遍。用户对着一个下拉框是猜不出来哪个能用的，
+                        // 而程序挨个试只要几秒。
+                        Btn {
+                            label: Audio.scanning
+                            ? "正在检测…请持续说话"
+                            : "检测所有麦克风";
+                            selected: Audio.scanning;
+                            enabled: !Session.connected && !Audio.scanning;
+                            clicked => { Audio.scan-microphones(); }
+                        }
+
+                        if Audio.scan-results.length > 0: VerticalLayout {
+                            spacing: 4px;
+                            for row[i] in Audio.scan-results: Rectangle {
+                                height: 42px;
+                                border-radius: Theme.radius;
+                                background: scantouch.has-hover ? Theme.hover : Theme.raised;
+                                animate background { duration: 100ms; }
+
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 8px;
+                                    Dot {
+                                        y: (parent.height - self.height) / 2;
+                                        tint: row.ok ? Theme.speaking : Theme.faint;
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 1;
+                                        Text {
+                                            text: row.name;
+                                            color: row.ok ? Theme.text : Theme.dim;
+                                            font-size: Theme.caption-size;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: row.verdict;
+                                            color: row.ok ? Theme.speaking : Theme.faint;
+                                            font-size: Theme.caption-size;
+                                            overflow: elide;
+                                        }
+                                    }
+                                }
+                                scantouch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { Audio.pick-capture-id(row.id); }
+                                }
+                            }
+                            Text {
+                                text: "点一行就选中那个设备。绿点表示检测时真的收到了人声。";
+                                color: Theme.faint;
+                                font-size: Theme.caption-size;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        // 条子一直不动的三个常见原因，按从常见到不常见排。
+                        // 第三条最坑：Windows 的隐私设置挡掉麦克风时，
+                        // 应用拿到的是**静音**而不是报错，看起来跟设备坏了一模一样。
+                        if Audio.input-level < 0.02: Text {
+                            text: "一直不动的话：换上面那个下拉框里别的设备试试；"
+                            + "检查 Windows 音量合成器里这个麦克风有没有被静音；"
+                            + "再看看「设置 → 隐私和安全性 → 麦克风」里有没有允许桌面应用访问 —— "
+                            + "被挡住的时候拿到的是静音，跟设备坏了看起来一模一样。";
+                            color: Theme.faint;
+                            font-size: Theme.caption-size;
+                            wrap: word-wrap;
+                        }
+
+                        if !Audio.ptt-mode: VerticalLayout {
+                            spacing: 4px;
+                            Text {
+                                text: "语音激活的灵敏度";
+                                color: Theme.faint;
+                                font-size: Theme.caption-size;
+                            }
+                            Slider {
+                                minimum: 0;
+                                maximum: 1;
+                                value <=> Audio.vad-level;
+                                changed(v) => { Audio.set-vad(v); }
+                            }
+                            Text {
+                                text: "往左更灵敏（轻声也发），往右更迟钝（键盘声不会发出去）。";
+                                color: Theme.faint;
+                                font-size: Theme.caption-size;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        Text {
+                            text: "耳机 / 扬声器";
+                            color: Theme.text;
+                            font-weight: 600;
+                            font-size: Theme.body-size;
+                        }
+                        ComboBox {
+                            model: Audio.render-devices;
+                            current-index <=> Audio.render-index;
+                            selected(v) => { Audio.pick-render(Audio.render-index); }
+                        }
+
+                        Btn {
+                            label: Audio.monitoring ? "停止试听" : "试听自己的麦";
+                            selected: Audio.monitoring;
+                            clicked => { Audio.toggle-monitor(); }
+                        }
+                        if Audio.monitoring: Notice {
+                            text: "用扬声器试听会啸叫，戴耳机。听到的是直接回放，"
+                            + "别人听到的还会多过一道压缩。";
+                        }
+
+                    }
+                    if root.settings-tab == 1: Card {
+                        background: Theme.panel;
+                        border-color: Theme.line;
+                        inset: root.width < 600px ? 12px : 16px;
+                        gap: 14px;
+                        Text {
+                            text: "有人进出你所在的频道时";
+                            color: Theme.text;
+                            font-weight: 600;
+                            font-size: Theme.body-size;
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Btn {
+                                label: Prefs.cue-sounds ? "提示音：开" : "提示音：关";
+                                selected: Prefs.cue-sounds;
+                                clicked => { Prefs.set-cue-sounds(!Prefs.cue-sounds); }
+                            }
+                            Btn {
+                                label: Prefs.announce-names ? "念名字：开" : "念名字：关";
+                                selected: Prefs.announce-names;
+                                clicked => { Prefs.set-announce-names(!Prefs.announce-names); }
+                            }
+                            Btn {
+                                label: "试听";
+                                clicked => { Prefs.preview-cues(); }
+                            }
+                        }
+                        Slider {
+                            minimum: 0;
+                            maximum: 1;
+                            value <=> Prefs.cue-volume;
+                            changed(v) => { Prefs.set-cue-volume(v); }
+                            released(v) => { Prefs.save-cue-volume(); }
+                        }
+                        Text {
+                            text: "提示音和念名字的音量。隔壁频道有人进出不响；关了耳朵时也不响。";
+                            color: Theme.faint;
+                            font-size: Theme.caption-size;
+                            wrap: word-wrap;
+                        }
+
+                    }
+                    if root.settings-tab == 2: Card {
+                        background: Theme.panel;
+                        border-color: Theme.line;
+                        inset: root.width < 600px ? 12px : 16px;
+                        gap: 14px;
+                        Text {
+                            text: "点窗口的 × 时";
+                            color: Theme.text;
+                            font-weight: 600;
+                            font-size: Theme.body-size;
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Btn {
+                                label: "每次问";
+                                selected: Prefs.close-action == 0;
+                                clicked => { Prefs.set-close-action(0); }
+                            }
+                            Btn {
+                                label: "收到托盘";
+                                selected: Prefs.close-action == 1;
+                                clicked => { Prefs.set-close-action(1); }
+                            }
+                            Btn {
+                                label: "退出";
+                                selected: Prefs.close-action == 2;
+                                clicked => { Prefs.set-close-action(2); }
+                            }
+                        }
+                        Text {
+                            text: "没连着服务器的时候点 × 总是直接退出。收到托盘之后，托盘图标上看得出麦克风开没开。";
+                            color: Theme.faint;
+                            font-size: Theme.caption-size;
+                            wrap: word-wrap;
+                        }
+
+                    }
+                    if root.settings-tab == 3: UpdatePanel { }
+
+                    if root.settings-tab == 4: HistoryPanel { }
+
+                    // 选了按住说话却没绑键 = 一个字都发不出去。必须说出来。
+                    if root.settings-tab == 0 && Audio.ptt-mode && Audio.ptt-label == "": Notice { text: "还没绑键，现在谁都听不见你说话。"; }
+                }
+            }
+        }
+    }
+}

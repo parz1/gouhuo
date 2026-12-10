@@ -27,7 +27,7 @@ pub(crate) fn wire_tray(app: &App, state: &Arc<Mutex<State>>) -> Option<Tray> {
         let weak = app.as_weak();
         tray.on_toggle_mute(move || {
             if let Some(app) = weak.upgrade() {
-                app.invoke_toggle_mute();
+                app.global::<Audio>().invoke_toggle_mute();
             }
         });
     }
@@ -35,7 +35,7 @@ pub(crate) fn wire_tray(app: &App, state: &Arc<Mutex<State>>) -> Option<Tray> {
         let weak = app.as_weak();
         tray.on_toggle_deafen(move || {
             if let Some(app) = weak.upgrade() {
-                app.invoke_toggle_deafen();
+                app.global::<Audio>().invoke_toggle_deafen();
             }
         });
     }
@@ -43,7 +43,7 @@ pub(crate) fn wire_tray(app: &App, state: &Arc<Mutex<State>>) -> Option<Tray> {
         let weak = app.as_weak();
         tray.on_leave(move || {
             if let Some(app) = weak.upgrade() {
-                app.invoke_leave();
+                app.global::<Call>().invoke_leave();
             }
         });
     }

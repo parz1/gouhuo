@@ -40,7 +40,8 @@ pub(crate) fn refresh_campfire(
     let size = CAMPFIRE.with(|stage| {
         let mut stage = stage.borrow_mut();
         if stage.set_channel(channel) {
-            app.set_campfire_backdrop(ui_timing::measure("scene channel still", || stage.still()));
+            app.global::<Call>()
+                .set_campfire_backdrop(ui_timing::measure("scene channel still", || stage.still()));
         }
         stage.size()
     });
@@ -63,6 +64,7 @@ pub(crate) fn refresh_campfire(
 
 /// 篝火画面的大小变了：底图和石头都按新尺寸重画（一格的逻辑大小不变，格数变了）。
 pub(crate) fn resize_campfire(app: &App, width: f32, height: f32) {
+    let call = app.global::<Call>();
     if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
         return;
     }
@@ -76,13 +78,13 @@ pub(crate) fn resize_campfire(app: &App, width: f32, height: f32) {
     let Some(backdrop) = backdrop else {
         return;
     };
-    app.set_campfire_backdrop(backdrop);
+    call.set_campfire_backdrop(backdrop);
     let geometry: Vec<SeatGeometry> = campfire::seat_geometry((width, height))
         .into_iter()
         .map(|(x, y, size, up)| SeatGeometry { x, y, size, up })
         .collect();
-    app.set_scene_geometry(ModelRc::new(VecModel::from(geometry)));
-    let seats = app.get_seats();
+    call.set_scene_geometry(ModelRc::new(VecModel::from(geometry)));
+    let seats = call.get_seats();
     for n in 0..seats.row_count() {
         let Some(mut seat) = seats.row_data(n) else {
             continue;
@@ -148,10 +150,10 @@ pub(crate) fn spawn_fire(weak: slint::Weak<App>) {
         }
         if app.get_home_shown() {
             let frame = HOME_FIRE.with(|stage| stage.borrow_mut().advance(dt));
-            app.set_home_fire(frame);
+            app.global::<HomeState>().set_home_fire(frame);
         } else {
             let frame = CAMPFIRE.with(|stage| stage.borrow_mut().advance(dt));
-            app.set_campfire_backdrop(frame);
+            app.global::<Call>().set_campfire_backdrop(frame);
         }
     });
     timer.stop();

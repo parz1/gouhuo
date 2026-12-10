@@ -53,8 +53,9 @@ pub(crate) fn load_devices(app: &App, state: &Arc<Mutex<State>>) {
         if locked.capture_ids.is_empty() {
             locked.capture_ids.push(None);
             locked.render_ids.push(None);
-            app.set_capture_devices(ModelRc::new(VecModel::from(vec!["系统默认".into()])));
-            app.set_render_devices(ModelRc::new(VecModel::from(vec!["系统默认".into()])));
+            let audio = app.global::<Audio>();
+            audio.set_capture_devices(ModelRc::new(VecModel::from(vec!["系统默认".into()])));
+            audio.set_render_devices(ModelRc::new(VecModel::from(vec!["系统默认".into()])));
         }
         locked.device_generation
     };
@@ -110,11 +111,13 @@ pub(crate) fn load_devices(app: &App, state: &Arc<Mutex<State>>) {
             drop(locked);
             for (is_capture, index, model) in models {
                 if is_capture {
-                    app.set_capture_devices(model);
-                    app.set_capture_index(index);
+                    let audio = app.global::<Audio>();
+                    audio.set_capture_devices(model);
+                    audio.set_capture_index(index);
                 } else {
-                    app.set_render_devices(model);
-                    app.set_render_index(index);
+                    let audio = app.global::<Audio>();
+                    audio.set_render_devices(model);
+                    audio.set_render_index(index);
                 }
             }
         });
@@ -145,11 +148,11 @@ pub(crate) fn restart_voice(app: &App, state: &Arc<Mutex<State>>) {
 pub(crate) fn wire_scan(app: &App, state: &Arc<Mutex<State>>) {
     let state = Arc::clone(state);
     let weak = app.as_weak();
-    app.on_scan_microphones(move || {
+    app.global::<Audio>().on_scan_microphones(move || {
         let Some(app) = weak.upgrade() else { return };
         // A scan is an offline device operation. It must not compete with a
         // live call; changing a call's microphone uses the runtime instead.
-        if app.get_scanning() || current(&state).is_some() {
+        if app.global::<Audio>().get_scanning() || current(&state).is_some() {
             return;
         }
         stop_mic_check(&state);
@@ -164,8 +167,9 @@ pub(crate) fn wire_scan(app: &App, state: &Arc<Mutex<State>>) {
             locked.scan_cancel = Some(Arc::clone(&cancel));
             locked.scan_generation
         };
-        app.set_scanning(true);
-        app.set_scan_results(ModelRc::new(VecModel::from(Vec::<ScanRow>::new())));
+        let audio = app.global::<Audio>();
+        audio.set_scanning(true);
+        audio.set_scan_results(ModelRc::new(VecModel::from(Vec::<ScanRow>::new())));
         let weak = app.as_weak();
         let state = Arc::clone(&state);
         std::thread::spawn(move || {
@@ -223,8 +227,9 @@ pub(crate) fn wire_scan(app: &App, state: &Arc<Mutex<State>>) {
                         id: result.id.clone().into(),
                     })
                     .collect::<Vec<_>>();
-                app.set_scan_results(ModelRc::new(VecModel::from(rows)));
-                app.set_scanning(false);
+                let audio = app.global::<Audio>();
+                audio.set_scan_results(ModelRc::new(VecModel::from(rows)));
+                audio.set_scanning(false);
                 if let Some(client) = current(&state) {
                     if call_connection(&state) == ConnectionState::Connected {
                         start_voice(&app, &state, &client);

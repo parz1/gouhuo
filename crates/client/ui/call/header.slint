@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { CallTokens } from "tokens.slint";
-import { CallButton } from "controls/button.slint";
+import { Theme, Btn } from "../theme.slint";
 
 component HeaderActions inherits Rectangle {
     in property <bool> narrow;
@@ -16,11 +15,13 @@ component HeaderActions inherits Rectangle {
     callback leave();
     HorizontalLayout {
         spacing: 8px;
-        if root.narrow: CallButton { width: root.navigation ? 100px : 76px; label: root.navigation ? "返回通话" : "频道"; icon: root.navigation ? @image-url("icons/back.svg") : @image-url("icons/channel.svg"); focus-epoch: root.navigation-focus; clicked => { root.toggle-navigation(); } }
-        CallButton { width: 60px; label: root.chat ? "篝火" : root.unread ? "文字 ·" : "文字"; selected: root.chat; focus-epoch: root.chat-focus; clicked => { root.toggle-chat(); } }
-        CallButton { width: 36px; icon: @image-url("icons/more.svg"); accessible-label: "更多通话操作"; focus-epoch: root.more-focus; clicked => { root.more(); } }
+        if root.narrow: Btn { width: root.navigation ? 100px : 76px; label: root.navigation ? "返回通话" : "频道"; icon: root.navigation ? @image-url("icons/back.svg") : @image-url("icons/channel.svg"); focus-epoch: root.navigation-focus; clicked => { root.toggle-navigation(); } }
+        Btn { width: 60px; label: root.chat ? "篝火" : "文字"; accessible-label: root.unread ? "文字，有未读消息" : self.label;
+            if root.unread && !root.chat: Rectangle { x: parent.width - 10px; y: 7px; width: 4px; height: 4px; border-radius: 2px; background: Theme.accent; }
+            selected: root.chat; focus-epoch: root.chat-focus; clicked => { root.toggle-chat(); } }
+        Btn { width: 36px; quiet: true; icon: @image-url("icons/more.svg"); accessible-label: "更多通话操作"; focus-epoch: root.more-focus; clicked => { root.more(); } }
         if root.narrow: Rectangle { horizontal-stretch: 1; }
-        CallButton { width: 60px; label: "离开"; clicked => { root.leave(); } }
+        Btn { width: 60px; quiet: true; label: "离开"; clicked => { root.leave(); } }
     }
 }
 
@@ -39,18 +40,21 @@ export component CallHeader inherits Rectangle {
     callback toggle-chat();
     callback more();
     callback leave();
-    height: root.narrow ? 80px : 56px;
-    background: CallTokens.panel;
+    height: root.narrow ? 72px : Theme.header-height;
+    background: Theme.panel;
     VerticalLayout {
-        padding-top: 10px;
-        padding-bottom: 10px;
+        padding-top: 6px;
+        padding-bottom: 6px;
         padding-left: 12px;
         padding-right: 12px;
         spacing: 4px;
         HorizontalLayout {
-            Text { text: root.channel + " · " + root.count + " 人"; min-width: 0; overflow: elide; color: CallTokens.text; font-size: root.narrow ? 14px : 16px; vertical-alignment: center; horizontal-stretch: 1; }
+            spacing: 8px;
+            Text { text: root.channel; font-weight: 600; min-width: 0; overflow: elide; color: Theme.text; font-size: root.narrow ? 14px : 16px; vertical-alignment: center; horizontal-stretch: 0; }
+            Text { text: root.count + " 人"; color: Theme.dim; font-size: Theme.caption-size; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
             if !root.narrow: HeaderActions { width: 172px; height: 36px; narrow: false; navigation: root.navigation; chat: root.chat; unread: root.unread; navigation-focus: root.navigation-focus; chat-focus: root.chat-focus; more-focus: root.more-focus; toggle-navigation => { root.toggle-navigation(); } toggle-chat => { root.toggle-chat(); } more => { root.more(); } leave => { root.leave(); } }
-            if root.narrow: Text { text: root.server; min-width: 0; max-width: 130px; overflow: elide; color: CallTokens.dim; font-size: 11px; vertical-alignment: center; }
+            if root.narrow: Text { text: root.server; min-width: 0; max-width: 130px; overflow: elide; color: Theme.dim; font-size: Theme.small-size; vertical-alignment: center; }
         }
         if root.narrow: HeaderActions { height: 34px; narrow: true; navigation: root.navigation; chat: root.chat; unread: root.unread; navigation-focus: root.navigation-focus; chat-focus: root.chat-focus; more-focus: root.more-focus; toggle-navigation => { root.toggle-navigation(); } toggle-chat => { root.toggle-chat(); } more => { root.more(); } leave => { root.leave(); } }
     }

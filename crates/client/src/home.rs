@@ -18,6 +18,7 @@ pub(crate) struct Hero {
 /// 它们最后都落到同一个地方（[`begin_join`]）：把「要加入什么」交给后台线程去办，
 /// 办到哪一步、卡在哪儿，再由 [`finish_join`] 搬回界面上。怎么办的见 `join.rs`。
 pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<State>>) {
+    let home = app.global::<HomeState>();
     let begin: Rc<dyn Fn(join::Request)> = {
         let weak = app.as_weak();
         let identity = Rc::clone(identity);
@@ -42,7 +43,7 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
     {
         // 点链接启动、别的实例转交过来的链接。
         let begin = Rc::clone(&begin);
-        app.on_join_link(move |link| {
+        home.on_join_link(move |link| {
             begin(join::Request::Address {
                 text: link.to_string(),
                 fresh: false,
@@ -53,7 +54,7 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
     {
         let begin = Rc::clone(&begin);
         let state = Arc::clone(state);
-        app.on_join_saved(move |id| {
+        home.on_join_saved(move |id| {
             let saved = state
                 .lock()
                 .expect("state poisoned")
@@ -70,12 +71,13 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
     {
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.on_address_edited(move |text| {
+        home.on_address_edited(move |text| {
             if let Some(app) = weak.upgrade() {
                 // 还在输的时候，空的不算错 —— 不然光标一进框就是一行红字。
                 if text.trim().is_empty() {
-                    app.set_address_hint("".into());
-                    app.set_address_bad(false);
+                    let home = app.global::<HomeState>();
+                    home.set_address_hint("".into());
+                    home.set_address_bad(false);
                 } else {
                     check_address(&app, &state, &text);
                 }
@@ -87,9 +89,9 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
         let begin = Rc::clone(&begin);
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.on_join_address(move || {
+        home.on_join_address(move || {
             let Some(app) = weak.upgrade() else { return };
-            let text = app.get_address_input().to_string();
+            let text = app.global::<HomeState>().get_address_input().to_string();
             // 认不出来的东西不拿去连：原因就写在框下面，改了再点。
             if check_address(&app, &state, &text) {
                 begin(join::Request::Address { text, fresh: false });
@@ -101,9 +103,9 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
         let begin = Rc::clone(&begin);
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.on_submit_code(move || {
+        home.on_submit_code(move || {
             let Some(app) = weak.upgrade() else { return };
-            let code = app.get_join_code().trim().to_string();
+            let code = app.global::<HomeState>().get_join_code().trim().to_string();
             let pending = state.lock().expect("state poisoned").pending.clone();
             let (Some(mut known), false) = (pending, code.is_empty()) else {
                 return;
@@ -118,7 +120,7 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
         let begin = Rc::clone(&begin);
         let check = Rc::clone(&check);
         let state = Arc::clone(state);
-        app.on_trust_server(move || {
+        home.on_trust_server(move || {
             let (pending, for_check) = {
                 let locked = state.lock().expect("state poisoned");
                 (locked.pending.clone(), locked.check_after_trust)
@@ -138,28 +140,29 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
         let check = Rc::clone(&check);
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.on_check_network(move || {
+        home.on_check_network(move || {
             let Some(app) = weak.upgrade() else { return };
-            let text = app.get_address_input().to_string();
-            let request = if app.get_home_mode() == 1 && !text.trim().is_empty() {
-                if !check_address(&app, &state, &text) {
-                    return;
-                }
-                Some(join::Request::Address { text, fresh: false })
-            } else {
-                let locked = state.lock().expect("state poisoned");
-                let hero = app.get_hero_id();
-                if hero >= 0 {
-                    locked
-                        .settings
-                        .servers
-                        .get(hero as usize)
-                        .and_then(join::Known::from_saved)
-                        .map(join::Request::Known)
+            let text = app.global::<HomeState>().get_address_input().to_string();
+            let request =
+                if app.global::<HomeState>().get_home_mode() == 1 && !text.trim().is_empty() {
+                    if !check_address(&app, &state, &text) {
+                        return;
+                    }
+                    Some(join::Request::Address { text, fresh: false })
                 } else {
-                    locked.last_request.clone()
-                }
-            };
+                    let locked = state.lock().expect("state poisoned");
+                    let hero = app.global::<HomeState>().get_hero_id();
+                    if hero >= 0 {
+                        locked
+                            .settings
+                            .servers
+                            .get(hero as usize)
+                            .and_then(join::Known::from_saved)
+                            .map(join::Request::Known)
+                    } else {
+                        locked.last_request.clone()
+                    }
+                };
             if let Some(request) = request {
                 check(request);
             }
@@ -169,7 +172,7 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
     {
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.on_cancel_check(move || {
+        home.on_cancel_check(move || {
             let Some(app) = weak.upgrade() else { return };
             {
                 let mut locked = state.lock().expect("state poisoned");
@@ -179,8 +182,9 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
                 }
                 locked.check_after_trust = false;
             }
-            app.set_checking(false);
-            app.set_home_mode(0);
+            let home = app.global::<HomeState>();
+            home.set_checking(false);
+            home.set_home_mode(0);
             refresh_home(&app, &state);
         });
     }
@@ -188,9 +192,9 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
     {
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.on_close_check(move || {
+        home.on_close_check(move || {
             let Some(app) = weak.upgrade() else { return };
-            app.set_home_mode(0);
+            app.global::<HomeState>().set_home_mode(0);
             refresh_home(&app, &state);
         });
     }
@@ -198,19 +202,22 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
     {
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.on_save_check(move || {
+        home.on_save_check(move || {
             let Some(app) = weak.upgrade() else { return };
             let Some(report) = state.lock().expect("state poisoned").check_report.clone() else {
                 return;
             };
-            app.set_check_saved("正在保存…".into());
+            app.global::<HomeState>()
+                .set_check_saved("正在保存…".into());
             let weak = weak.clone();
             std::thread::spawn(move || {
                 let status = match diagnostic_log::save_text("netcheck", &report) {
                     Ok(path) => format!("已保存：{}", path.display()),
                     Err(error) => format!("保存失败：{error}"),
                 };
-                let _ = weak.upgrade_in_event_loop(move |app| app.set_check_saved(status.into()));
+                let _ = weak.upgrade_in_event_loop(move |app| {
+                    app.global::<HomeState>().set_check_saved(status.into())
+                });
             });
         });
     }
@@ -218,7 +225,7 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
     {
         let begin = Rc::clone(&begin);
         let state = Arc::clone(state);
-        app.on_retry_join(move || {
+        home.on_retry_join(move || {
             let last = state.lock().expect("state poisoned").last_request.clone();
             if let Some(request) = last {
                 begin(request);
@@ -232,7 +239,7 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
         // 和有人在中间，从这边看是一模一样的。
         let begin = Rc::clone(&begin);
         let state = Arc::clone(state);
-        app.on_reverify_server(move || {
+        home.on_reverify_server(move || {
             let last = state.lock().expect("state poisoned").last_request.clone();
             let text = match last {
                 Some(join::Request::Known(known)) => known.page.unwrap_or_else(|| {
@@ -253,7 +260,7 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
     {
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.on_cancel_join(move || {
+        home.on_cancel_join(move || {
             let Some(app) = weak.upgrade() else { return };
             {
                 let mut locked = state.lock().expect("state poisoned");
@@ -274,10 +281,11 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
                 locked.call.offline();
             }
             sync_audio(&app, &state);
-            app.set_connect_stage("".into());
-            app.set_home_mode(0);
-            app.set_join_code("".into());
-            app.set_code_rejected(false);
+            let home = app.global::<HomeState>();
+            home.set_connect_stage("".into());
+            home.set_home_mode(0);
+            home.set_join_code("".into());
+            home.set_code_rejected(false);
             clear_join_error(&app);
             refresh_home(&app, &state);
         });
@@ -286,7 +294,7 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
     {
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.on_forget_server(move |id| {
+        home.on_forget_server(move |id| {
             {
                 let mut locked = state.lock().expect("state poisoned");
                 locked.settings.forget_server(id.max(0) as usize);
@@ -300,14 +308,14 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
 
     {
         let weak = app.as_weak();
-        app.on_home_fire_resized(move |width, height| {
+        home.on_home_fire_resized(move |width, height| {
             let Some(app) = weak.upgrade() else { return };
             let frame = HOME_FIRE.with(|stage| {
                 let mut stage = stage.borrow_mut();
                 stage.set_size((width, height)).then(|| stage.still())
             });
             if let Some(frame) = frame {
-                app.set_home_fire(frame);
+                app.global::<HomeState>().set_home_fire(frame);
             }
         });
     }
@@ -315,6 +323,7 @@ pub(crate) fn wire_home(app: &App, identity: &Rc<Identity>, state: &Arc<Mutex<St
 
 /// 认一下地址框里的东西，把结果写到框下面那行字上。认得出来返回 `true`。
 pub(crate) fn check_address(app: &App, state: &Arc<Mutex<State>>, text: &str) -> bool {
+    let home = app.global::<HomeState>();
     let saved = state
         .lock()
         .expect("state poisoned")
@@ -322,23 +331,24 @@ pub(crate) fn check_address(app: &App, state: &Arc<Mutex<State>>, text: &str) ->
         .servers
         .clone();
     let described = join::describe(text, &saved);
-    app.set_address_bad(described.is_err());
+    home.set_address_bad(described.is_err());
     match described {
         Ok(hint) => {
-            app.set_address_hint(hint.into());
+            home.set_address_hint(hint.into());
             true
         }
         Err(problem) => {
-            app.set_address_hint(problem.into());
+            home.set_address_hint(problem.into());
             false
         }
     }
 }
 
 pub(crate) fn clear_join_error(app: &App) {
-    app.set_error_headline("".into());
-    app.set_error_advice("".into());
-    app.set_error_can_reverify(false);
+    let home = app.global::<HomeState>();
+    home.set_error_headline("".into());
+    home.set_error_advice("".into());
+    home.set_error_can_reverify(false);
 }
 
 /// 柴堆的种子：按服务器的证书指纹算，所以每个服务器门口是不一样的一堆柴。
@@ -367,7 +377,7 @@ pub(crate) fn begin_join(
         return;
     }
     let nick = {
-        let typed = app.get_nick().to_string();
+        let typed = app.global::<Session>().get_nick().to_string();
         let trimmed = typed.trim().to_string();
         if trimmed.is_empty() {
             default_nick()
@@ -418,9 +428,10 @@ pub(crate) fn begin_join(
         (locked.join_generation, locked.settings.servers.clone())
     };
     sync_audio(app, state);
-    app.set_connect_stage("正在准备…".into());
-    app.set_home_mode(0);
-    app.set_code_rejected(false);
+    let home = app.global::<HomeState>();
+    home.set_connect_stage("正在准备…".into());
+    home.set_home_mode(0);
+    home.set_code_rejected(false);
     clear_join_error(app);
     refresh_home(app, state);
 
@@ -445,7 +456,7 @@ pub(crate) fn begin_join(
                             locked.hero = Some(hero);
                         }
                     }
-                    app.set_connect_stage(stage.into());
+                    app.global::<HomeState>().set_connect_stage(stage.into());
                     refresh_home(&app, &state);
                 });
             }
@@ -465,6 +476,7 @@ pub(crate) fn finish_join(
     outcome: join::Outcome,
     nick: &str,
 ) {
+    let home = app.global::<HomeState>();
     if state.lock().expect("state poisoned").join_generation != generation {
         // 用户已经取消了。要是偏偏连上了，得把它断掉 ——
         // 不然服务器上会多出一个谁也看不见、还开着麦的「我」。
@@ -475,7 +487,7 @@ pub(crate) fn finish_join(
     }
     state.lock().expect("state poisoned").call.offline();
     sync_audio(app, state);
-    app.set_connect_stage("".into());
+    home.set_connect_stage("".into());
 
     match outcome {
         join::Outcome::Joined {
@@ -490,8 +502,8 @@ pub(crate) fn finish_join(
                 None,
                 None,
             );
-            app.set_trust_fingerprint(server.invite.cert.to_grouped_hex().into());
-            app.set_home_mode(3);
+            home.set_trust_fingerprint(server.invite.cert.to_grouped_hex().into());
+            home.set_home_mode(3);
             let mut locked = state.lock().expect("state poisoned");
             locked.hero = Some(hero_of(&server));
             locked.pending = Some(server);
@@ -505,9 +517,9 @@ pub(crate) fn finish_join(
                 None,
                 None,
             );
-            app.set_join_code("".into());
-            app.set_code_rejected(rejected);
-            app.set_home_mode(2);
+            home.set_join_code("".into());
+            home.set_code_rejected(rejected);
+            home.set_home_mode(2);
             let mut locked = state.lock().expect("state poisoned");
             locked.hero = Some(hero_of(&server));
             locked.pending = Some(server);
@@ -519,10 +531,10 @@ pub(crate) fn finish_join(
                 None,
                 None,
             );
-            app.set_error_headline(failure.headline.into());
-            app.set_error_advice(failure.advice.into());
-            app.set_error_can_reverify(failure.certificate_changed);
-            app.set_home_mode(0);
+            home.set_error_headline(failure.headline.into());
+            home.set_error_advice(failure.advice.into());
+            home.set_error_can_reverify(failure.certificate_changed);
+            home.set_home_mode(0);
             let mut locked = state.lock().expect("state poisoned");
             let seed = locked.hero.as_ref().map(|h| h.seed).unwrap_or(0);
             locked.hero = Some(Hero {
@@ -581,14 +593,15 @@ pub(crate) fn begin_check(
         locked.hero = Some(hero);
         (locked.check_generation, locked.settings.servers.clone())
     };
-    app.set_checking(true);
-    app.set_check_stage("正在准备…".into());
-    app.set_check_percent(0);
-    app.set_check_headline("".into());
-    app.set_check_text("".into());
-    app.set_check_saved("".into());
-    app.set_check_level(0);
-    app.set_home_mode(4);
+    let home = app.global::<HomeState>();
+    home.set_checking(true);
+    home.set_check_stage("正在准备…".into());
+    home.set_check_percent(0);
+    home.set_check_headline("".into());
+    home.set_check_text("".into());
+    home.set_check_saved("".into());
+    home.set_check_level(0);
+    home.set_home_mode(4);
     clear_join_error(app);
     refresh_home(app, state);
 
@@ -610,8 +623,9 @@ pub(crate) fn begin_check(
                             locked.hero = Some(hero_of(server));
                         }
                     }
-                    app.set_check_stage(text.into());
-                    app.set_check_percent(percent);
+                    let home = app.global::<HomeState>();
+                    home.set_check_stage(text.into());
+                    home.set_check_percent(percent);
                     if server.is_some() {
                         refresh_home(&app, &state);
                     }
@@ -634,9 +648,10 @@ pub(crate) fn begin_check(
                     locked.hero = Some(hero_of(&known));
                     locked.pending = Some(known.clone());
                     drop(locked);
-                    app.set_checking(false);
-                    app.set_trust_fingerprint(known.invite.cert.to_grouped_hex().into());
-                    app.set_home_mode(3);
+                    let home = app.global::<HomeState>();
+                    home.set_checking(false);
+                    home.set_trust_fingerprint(known.invite.cert.to_grouped_hex().into());
+                    home.set_home_mode(3);
                     refresh_home(&app, &state);
                 });
                 return;
@@ -729,12 +744,13 @@ pub(crate) fn finish_check(
         ),
     };
     state.lock().expect("state poisoned").check_report = Some(text.clone());
-    app.set_checking(false);
-    app.set_check_percent(100);
-    app.set_check_headline(headline.into());
-    app.set_check_text(text.into());
-    app.set_check_level(level);
-    app.set_home_mode(4);
+    let home = app.global::<HomeState>();
+    home.set_checking(false);
+    home.set_check_percent(100);
+    home.set_check_headline(headline.into());
+    home.set_check_text(text.into());
+    home.set_check_level(level);
+    home.set_home_mode(4);
     refresh_home(app, state);
 }
 
@@ -782,12 +798,13 @@ pub(crate) fn refresh_home(app: &App, state: &Arc<Mutex<State>>) {
         (None, None) => (-1, String::new(), String::new(), String::new(), 0),
     };
 
-    app.set_has_hero(hero.is_some() || !known.is_empty());
-    app.set_has_servers(!known.is_empty());
-    app.set_hero_id(hero_id);
-    app.set_hero_name(title.into());
-    app.set_hero_address(address.into());
-    app.set_hero_used(used.into());
+    let home = app.global::<HomeState>();
+    home.set_has_hero(hero.is_some() || !known.is_empty());
+    home.set_has_servers(!known.is_empty());
+    home.set_hero_id(hero_id);
+    home.set_hero_name(title.into());
+    home.set_hero_address(address.into());
+    home.set_hero_used(used.into());
 
     let others: Vec<ServerRow> = known
         .iter()
@@ -799,7 +816,7 @@ pub(crate) fn refresh_home(app: &App, state: &Arc<Mutex<State>>) {
             used: ago(now, *last_used).into(),
         })
         .collect();
-    app.set_other_servers(ModelRc::new(VecModel::from(others)));
+    home.set_other_servers(ModelRc::new(VecModel::from(others)));
 
     // 换了服务器就换一堆柴。
     let frame = HOME_FIRE.with(|stage| {
@@ -807,6 +824,6 @@ pub(crate) fn refresh_home(app: &App, state: &Arc<Mutex<State>>) {
         stage.set_channel(seed).then(|| stage.still())
     });
     if let Some(frame) = frame {
-        app.set_home_fire(frame);
+        home.set_home_fire(frame);
     }
 }

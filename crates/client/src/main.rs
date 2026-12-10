@@ -156,15 +156,17 @@ fn run(instance_key: &str) -> Result<(), Failure> {
     let (identity, first_run) = match load_identity() {
         Ok((identity, first_run)) => (Rc::new(identity), first_run),
         Err(e) => {
-            app.set_error_headline("打不开你的身份文件".into());
-            app.set_error_advice(
+            let home = app.global::<HomeState>();
+            home.set_error_headline("打不开你的身份文件".into());
+            home.set_error_advice(
                 format!("{e}\n检查一下 %APPDATA%\\gouhuo 这个目录是不是只读的。").into(),
             );
             app.run().map_err(Failure::Window)?;
             return Ok(());
         }
     };
-    app.set_my_fingerprint(identity.public_key().fingerprint().to_grouped_hex().into());
+    app.global::<Session>()
+        .set_my_fingerprint(identity.public_key().fingerprint().to_grouped_hex().into());
 
     // 全局热键。起不来不该让客户端打不开 —— 语音激活那条路不需要它。
     let hotkeys = match Hotkeys::start() {
@@ -176,24 +178,26 @@ fn run(instance_key: &str) -> Result<(), Failure> {
     };
 
     let stored = Settings::load();
-    app.set_nick(if stored.nick.is_empty() {
+    app.global::<Session>().set_nick(if stored.nick.is_empty() {
         default_nick().into()
     } else {
         stored.nick.clone().into()
     });
-    app.set_ptt_label(
+    app.global::<Audio>().set_ptt_label(
         stored
             .ptt_key
             .map(|key| key.label())
             .unwrap_or_default()
             .into(),
     );
-    app.set_vad_level(db_to_level(stored.vad_threshold_db));
-    app.set_cue_sounds(stored.cue_sounds);
-    app.set_announce_names(stored.announce_names);
-    app.set_cue_volume(stored.cue_volume as f32 / 100.0);
-    app.set_close_action(stored.close_action.index());
-    app.set_check_updates(stored.check_updates);
+    app.global::<Audio>()
+        .set_vad_level(db_to_level(stored.vad_threshold_db));
+    let prefs = app.global::<Prefs>();
+    prefs.set_cue_sounds(stored.cue_sounds);
+    prefs.set_announce_names(stored.announce_names);
+    prefs.set_cue_volume(stored.cue_volume as f32 / 100.0);
+    prefs.set_close_action(stored.close_action.index());
+    prefs.set_check_updates(stored.check_updates);
     if let Some(hotkeys) = &hotkeys {
         hotkeys.set_ptt(stored.ptt_key);
     }
@@ -280,11 +284,12 @@ fn run(instance_key: &str) -> Result<(), Failure> {
     // 链接替他填好，他改完昵称点「加入」就行。
     if let Some(link) = link_from_args() {
         if first_run {
-            app.set_address_input(link.as_str().into());
-            app.set_home_mode(1);
-            app.invoke_address_edited(link.into());
+            let home = app.global::<HomeState>();
+            home.set_address_input(link.as_str().into());
+            home.set_home_mode(1);
+            home.invoke_address_edited(link.into());
         } else {
-            app.invoke_join_link(link.into());
+            app.global::<HomeState>().invoke_join_link(link.into());
         }
     }
 
@@ -317,11 +322,12 @@ fn run(instance_key: &str) -> Result<(), Failure> {
 
 /// 检查更新：开关、「去下载」，以及启动时查一次。
 fn wire_update(app: &App, state: &Arc<Mutex<State>>) {
-    app.set_current_version(env!("CARGO_PKG_VERSION").into());
+    let updates = app.global::<Updates>();
+    updates.set_current_version(env!("CARGO_PKG_VERSION").into());
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_set_check_updates(move |on| {
+        app.global::<Prefs>().on_set_check_updates(move |on| {
             let mut locked = state.lock().expect("state poisoned");
             locked.settings.check_updates = on;
             if let Some(updates) = &locked.engine_updates {
@@ -329,7 +335,7 @@ fn wire_update(app: &App, state: &Arc<Mutex<State>>) {
             }
             locked.persist_settings();
             if let Some(app) = weak.upgrade() {
-                app.set_check_updates(on);
+                app.global::<Prefs>().set_check_updates(on);
             }
         });
     }
@@ -337,56 +343,65 @@ fn wire_update(app: &App, state: &Arc<Mutex<State>>) {
     let url = Arc::new(Mutex::new((String::new(), String::new())));
     {
         let url = Arc::clone(&url);
-        app.on_open_update(move || open_in_browser(&url.lock().expect("url poisoned").0));
+        updates.on_open_release_page(move || open_in_browser(&url.lock().expect("url poisoned").0));
     }
     {
         let url = Arc::clone(&url);
-        app.on_download_update(move || open_in_browser(&url.lock().expect("url poisoned").1));
+        updates
+            .on_download_installer(move || open_in_browser(&url.lock().expect("url poisoned").1));
     }
     let start: Rc<dyn Fn(bool)> = {
         let weak = app.as_weak();
         Rc::new(move |manual| {
             let Some(app) = weak.upgrade() else { return };
-            if app.get_update_status() == 1 {
+            if app.global::<Updates>().get_status() == 1 {
                 return;
             }
-            app.set_update_status(1);
-            app.set_update_error("".into());
+            let updates = app.global::<Updates>();
+            updates.set_status(1);
+            updates.set_error("".into());
             let weak = weak.clone();
             let url = url.clone();
             update::check_in_background(manual, move |result| {
                 let _ = weak.upgrade_in_event_loop(move |app| match result {
                     update::CheckResult::Available(available) => {
-                        app.set_update_has_download(!available.download_url.is_empty());
-                        app.set_update_notes(available.notes.into());
-                        app.set_update_source(available.source.into());
+                        let updates = app.global::<Updates>();
+                        updates.set_has_download(!available.download_url.is_empty());
+                        updates.set_notes(available.notes.into());
+                        updates.set_source(available.source.into());
                         *url.lock().expect("url poisoned") =
                             (available.url, available.download_url);
-                        app.set_update_version(available.version.clone().into());
-                        app.set_update_reminder_version(available.version.into());
-                        app.set_update_status(3);
-                        app.set_update_checked(true);
+                        let updates = updates;
+                        updates.set_latest_version(available.version.clone().into());
+                        updates.set_reminder_version(available.version.into());
+                        updates.set_status(3);
+                        updates.set_checked(true);
                         if manual {
-                            app.set_show_update_dialog(true);
+                            updates.set_show_dialog(true);
                         }
                     }
                     update::CheckResult::Current => {
-                        app.set_update_status(2);
-                        app.set_update_checked(true);
-                        app.set_update_version("".into());
-                        app.set_update_reminder_version("".into());
-                        app.set_show_update_dialog(false);
+                        let updates = app.global::<Updates>();
+                        updates.set_status(2);
+                        updates.set_checked(true);
+                        updates.set_latest_version("".into());
+                        updates.set_reminder_version("".into());
+                        updates.set_show_dialog(false);
                         *url.lock().expect("url poisoned") = (String::new(), String::new());
-                        app.set_update_has_download(false);
-                        app.set_update_notes("".into());
+                        let updates = updates;
+                        updates.set_has_download(false);
+                        updates.set_notes("".into());
                     }
                     update::CheckResult::Failed => {
-                        app.set_update_status(if app.get_update_version().is_empty() {
-                            4
-                        } else {
-                            3
-                        });
-                        app.set_update_error("暂时无法连接发布服务，请检查网络后重试。".into());
+                        app.global::<Updates>().set_status(
+                            if app.global::<Updates>().get_latest_version().is_empty() {
+                                4
+                            } else {
+                                3
+                            },
+                        );
+                        app.global::<Updates>()
+                            .set_error("暂时无法连接发布服务，请检查网络后重试。".into());
                     }
                 });
             });
@@ -394,7 +409,7 @@ fn wire_update(app: &App, state: &Arc<Mutex<State>>) {
     };
     {
         let start = start.clone();
-        app.on_check_update_now(move || start(true));
+        app.global::<Updates>().on_check_now(move || start(true));
     }
     if state.lock().expect("state poisoned").settings.check_updates
         && update::automatic_check_enabled()
@@ -448,9 +463,9 @@ fn on_forwarded(app: &App, state: &Arc<Mutex<State>>, message: &str) {
         }
         // 点了另一个服务器的链接：离开这边，去那边。点链接这个动作本身就是
         // 「我要去那儿」，再问一句只是多一步。
-        app.invoke_leave();
+        app.global::<Call>().invoke_leave();
     }
-    app.invoke_join_link(link.into());
+    app.global::<HomeState>().invoke_join_link(link.into());
 }
 
 #[derive(Default)]
@@ -568,23 +583,26 @@ const SCAN_PER_DEVICE: std::time::Duration = std::time::Duration::from_millis(12
 
 /// Translate view callbacks into portable commands; local focus remains in Slint.
 fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
+    let call = app.global::<Call>();
+    let audio = app.global::<Audio>();
     {
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.on_open_member(move |id| {
+        call.on_open_member(move |id| {
             let (Some(app), Some(client)) = (weak.upgrade(), current(&state)) else {
                 return;
             };
             if !client.roster().users.contains_key(&(id as u32)) {
                 return;
             }
-            let rows = app.get_rows();
+            let rows = app.global::<Call>().get_rows();
             let row = (0..rows.row_count())
                 .filter_map(|i| rows.row_data(i))
                 .find(|row| !row.is_channel && row.id == id);
             if let Some(row) = row {
-                app.set_member_data(row);
-                app.set_member_id(id);
+                let call = app.global::<Call>();
+                call.set_member_data(row);
+                call.set_member_id(id);
             }
         });
     }
@@ -593,7 +611,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let weak = app.as_weak();
-        app.on_campfire_resized(move |width, height| {
+        call.on_campfire_resized(move |width, height| {
             let scheduled = SCENE_RESIZE
                 .with(|pending| pending.borrow_mut().replace((width, height)).is_some());
             if scheduled {
@@ -611,14 +629,14 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let state = Arc::clone(state);
-        app.on_join_channel(move |id| {
+        call.on_join_channel(move |id| {
             dispatch_call(&state, CallCommand::JoinChannel { channel: id as u32 });
         });
     }
 
     {
         let state = Arc::clone(state);
-        app.on_create_channel(move |name| {
+        call.on_create_channel(move |name| {
             dispatch_call(
                 &state,
                 CallCommand::CreateChannel {
@@ -632,7 +650,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_set_user_volume(move |session, raw| {
+        call.on_set_user_volume(move |session, raw| {
             let Some(app) = weak.upgrade() else { return };
             let Some(CommandResult::VolumeChanged {
                 public_key,
@@ -661,14 +679,14 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let state = Arc::clone(state);
-        app.on_save_user_volumes(move || {
+        call.on_save_user_volumes(move || {
             state.lock().expect("state poisoned").persist_settings();
         });
     }
 
     {
         let state = Arc::clone(state);
-        app.on_rename_channel(move |id, name| {
+        call.on_rename_channel(move |id, name| {
             dispatch_call(
                 &state,
                 CallCommand::RenameChannel {
@@ -681,7 +699,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let state = Arc::clone(state);
-        app.on_kick_user(move |session| {
+        call.on_kick_user(move |session| {
             dispatch_call(
                 &state,
                 CallCommand::Kick {
@@ -694,7 +712,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let state = Arc::clone(state);
-        app.on_ban_user(move |session| {
+        call.on_ban_user(move |session| {
             dispatch_call(
                 &state,
                 CallCommand::Ban {
@@ -707,7 +725,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let state = Arc::clone(state);
-        app.on_set_role(move |session, index| {
+        call.on_set_role(move |session, index| {
             // 下拉框的序号 0..=3 对应协议里的 1..=4（0 是 Unspecified）。
             let role = protocol::control::Role::try_from(index + 1)
                 .unwrap_or(protocol::control::Role::Unspecified);
@@ -723,7 +741,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let state = Arc::clone(state);
-        app.on_unban(move |key| {
+        call.on_unban(move |key| {
             let Ok(key) = protocol::base32::decode(&key) else {
                 return;
             };
@@ -733,7 +751,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
 
     {
         let state = Arc::clone(state);
-        app.on_delete_channel(move |id| {
+        call.on_delete_channel(move |id| {
             dispatch_call(&state, CallCommand::DeleteChannel { channel: id as u32 });
         });
     }
@@ -741,13 +759,13 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_send_text(move || {
+        call.on_send_text(move || {
             let Some(app) = weak.upgrade() else { return };
             if matches!(
                 dispatch_call(
                     &state,
                     CallCommand::SendText {
-                        body: app.get_draft().to_string()
+                        body: app.global::<Call>().get_draft().to_string()
                     }
                 ),
                 Some(
@@ -755,7 +773,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
                         | CommandResult::Ignored(client_runtime::call::IgnoreReason::EmptyText)
                 )
             ) {
-                app.set_draft(SharedString::new());
+                app.global::<Call>().set_draft(SharedString::new());
             }
         });
     }
@@ -763,7 +781,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_toggle_mute(move || {
+        audio.on_toggle_mute(move || {
             let Some(app) = weak.upgrade() else { return };
             dispatch_call(&state, CallCommand::ToggleMute);
             sync_audio(&app, &state);
@@ -773,7 +791,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_toggle_deafen(move || {
+        audio.on_toggle_deafen(move || {
             let Some(app) = weak.upgrade() else { return };
             dispatch_call(&state, CallCommand::ToggleDeafen);
             sync_audio(&app, &state);
@@ -783,7 +801,7 @@ fn wire_actions(app: &App, state: &Arc<Mutex<State>>) {
     {
         let state = Arc::clone(state);
         let weak = app.as_weak();
-        app.on_leave(move || {
+        call.on_leave(move || {
             {
                 let mut locked = state.lock().expect("state poisoned");
                 let reason = if locked.call.connection() == ConnectionState::Reconnecting {
@@ -885,7 +903,7 @@ fn wire_close(app: &App, state: &Arc<Mutex<State>>) {
                 } else {
                     CloseAction::Quit
                 };
-                app.set_close_action(action.index());
+                app.global::<Prefs>().set_close_action(action.index());
                 let mut locked = state.lock().expect("state poisoned");
                 locked.settings.close_action = action;
                 locked.persist_settings();
@@ -901,10 +919,10 @@ fn wire_close(app: &App, state: &Arc<Mutex<State>>) {
     {
         let weak = app.as_weak();
         let state = Arc::clone(state);
-        app.on_set_close_action(move |index| {
+        app.global::<Prefs>().on_set_close_action(move |index| {
             let action = CloseAction::from_index(index);
             if let Some(app) = weak.upgrade() {
-                app.set_close_action(action.index());
+                app.global::<Prefs>().set_close_action(action.index());
             }
             let mut locked = state.lock().expect("state poisoned");
             locked.settings.close_action = action;
