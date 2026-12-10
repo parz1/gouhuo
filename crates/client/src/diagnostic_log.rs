@@ -137,8 +137,8 @@ impl Recorder {
                 s.rtt_ms, s.packets_sent, s.packets_received, s.underruns, s.tunnel_dropped, s.transmitting, snapshot.capture.silent_ratio));
             for speaker in &s.receive_quality {
                 let q = &speaker.quality;
-                row.push_str(&format!(" [speaker={} received={} played={} missing={} missing_pct={:.2} late={} reordered={} plc={} plc_pct={:.2} waits={} overflow={} stale_dropped={} burst={} jitter_peak_ms={:.1} buffered_ms={:.1} target_ms={:.1}]",
-                    speaker.session, q.received, q.played, q.missing, q.missing_percent, q.late, q.reordered, q.concealed, q.plc_percent, q.waits, q.overflow, q.stale_dropped, q.max_loss_burst, q.jitter_ms, q.buffered_ms, q.target_ms));
+                row.push_str(&format!(" [speaker={} received={} played={} missing={} missing_pct={:.2} late={} reordered={} plc={} fec_recovered={} plc_pct={:.2} waits={} overflow={} stale_dropped={} burst={} jitter_peak_ms={:.1} buffered_ms={:.1} target_ms={:.1}]",
+                    speaker.session, q.received, q.played, q.missing, q.missing_percent, q.late, q.reordered, q.concealed, q.fec_recovered, q.plc_percent, q.waits, q.overflow, q.stale_dropped, q.max_loss_burst, q.jitter_ms, q.buffered_ms, q.target_ms));
             }
         }
         if self.entries.len() == MAX_RECORDS {

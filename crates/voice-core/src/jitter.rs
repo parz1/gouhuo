@@ -302,6 +302,11 @@ impl JitterBuffer {
         n as usize
     }
 
+    /// 看一眼某个序号的包到了没有，不取走。丢包时拿下一个包里的 FEC 副本用。
+    pub fn peek(&self, seq: u32) -> Option<&[u8]> {
+        self.map.get(&seq).map(|entry| entry.payload.as_slice())
+    }
+
     /// 播放线程每个帧周期调一次。固定模式用这个。
     pub fn pop(&mut self) -> Playout {
         self.pop_at(f64::NAN)
