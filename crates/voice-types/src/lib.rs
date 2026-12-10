@@ -106,6 +106,10 @@ pub struct ReceiveQuality {
     pub late: u64,
     pub reordered: u64,
     pub concealed: u64,
+    /// Missing frames rebuilt from the next packet's Opus in-band FEC copy;
+    /// counted in `missing`, not in `concealed`. Absent from older engines.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub fec_recovered: u64,
     pub waits: u64,
     pub overflow: u64,
     pub stale_dropped: u64,

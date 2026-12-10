@@ -32,7 +32,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // A new directory prevents accidental overwrites of reference recordings.
     fs::create_dir(dir)?;
     write_wav(&dir.join("raw.wav"), &input)?;
-    let mut csv = String::from("apm,bitrate,loss_percent,codec_kbps,ipv4_kbps,bands,lookahead_samples,codec_segmental_snr_db,apm_rms_dbfs,apm_peak,apm_clipped_samples,received_rms_dbfs,received_peak,received_clipped_samples,dropped_packets,plc_frames,stalls,accelerations,codec_mean_cpu_percent\n");
+    let mut csv = String::from("apm,bitrate,loss_percent,codec_kbps,ipv4_kbps,bands,lookahead_samples,codec_segmental_snr_db,apm_rms_dbfs,apm_peak,apm_clipped_samples,received_rms_dbfs,received_peak,received_clipped_samples,dropped_packets,plc_frames,stalls,accelerations,codec_mean_cpu_percent,fec_frames\n");
     for (name, cfg) in [
         ("off", ApmConfig::none()),
         ("aec", ApmConfig::only(ApmModule::EchoCancel)),
@@ -181,8 +181,8 @@ fn run(
     } else {
         f64::NAN
     };
-    Ok(format!("{name},{bitrate},{loss},{codec_kbps:.3},{:.3},{bands},{lookahead},{snr:.3},{apm_rms:.3},{apm_peak:.6},{apm_clips},{recv_rms:.3},{recv_peak:.6},{recv_clips},{dropped},{},{},{},{cpu:.3}\n",
-        codec_kbps + 45.6, playback.stats.concealed, playback.jitter().stats.stalls, playback.stats.accelerations))
+    Ok(format!("{name},{bitrate},{loss},{codec_kbps:.3},{:.3},{bands},{lookahead},{snr:.3},{apm_rms:.3},{apm_peak:.6},{apm_clips},{recv_rms:.3},{recv_peak:.6},{recv_clips},{dropped},{},{},{},{cpu:.3},{}\n",
+        codec_kbps + 45.6, playback.stats.concealed, playback.jitter().stats.stalls, playback.stats.accelerations, playback.stats.recovered))
 }
 
 fn levels(samples: &[f32]) -> (f64, f32, usize) {
