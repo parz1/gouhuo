@@ -3,6 +3,7 @@ import { Theme, Btn, Dot, LevelBar, Card, Notice } from "theme.slint";
 import { Prefs, Updates, Audio, Session } from "state.slint";
 import { ScrollView, Slider, ComboBox } from "std-widgets.slint";
 import { SettingsSidebar } from "settings-sidebar.slint";
+import { SettingsCategories } from "settings-categories.slint";
 import { UpdatePanel } from "settings-update.slint";
 import { HistoryPanel } from "settings-history.slint";
 
@@ -52,13 +53,13 @@ export component SettingsPage inherits HorizontalLayout {
                     VerticalLayout {
                         spacing: 4px;
                         Text {
-                            text: root.settings-tab == 0 ? "音频与说话" : root.settings-tab == 1 ? "频道通知" : root.settings-tab == 2 ? "使用偏好" : root.settings-tab == 3 ? "版本更新" : "连接历史";
+                            text: SettingsCategories.all[root.settings-tab].title;
                             color: Theme.text;
                             font-size: Theme.title-size;
                             font-weight: 600;
                         }
                         Text {
-                            text: root.settings-tab == 0 ? "选择设备、调整说话方式，实时确认麦克风输入。" : root.settings-tab == 1 ? "按你的习惯设置提示音和语音播报。" : root.settings-tab == 2 ? "让篝火按你习惯的方式运行。设置会自动保存。" : root.settings-tab == 3 ? "查看当前版本，检查并获取篝火的最新发布。" : "回看断线原因和重连结果，离线时也能查看。";
+                            text: SettingsCategories.all[root.settings-tab].subtitle;
                             color: Theme.dim;
                             font-size: Theme.body-size;
                             wrap: word-wrap;

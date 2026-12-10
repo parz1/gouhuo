@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Btn } from "theme.slint";
+import { SettingsCategories } from "settings-categories.slint";
 
 component NavigationItem inherits Rectangle {
     in property <string> label;
@@ -88,9 +89,9 @@ export component SettingsSidebar inherits Rectangle {
             padding-left: root.compact ? 8px : 12px;
             padding-right: root.compact ? 8px : 12px;
             spacing: 4px;
-            for title[i] in ["音频与说话", "通知", "常规", "版本更新", "连接历史"]: NavigationItem {
-                label: title;
-                icon: i == 0 ? @image-url("call/icons/mic.svg") : i == 1 ? @image-url("icons/bell.svg") : i == 2 ? @image-url("call/icons/settings.svg") : i == 3 ? @image-url("icons/update.svg") : @image-url("icons/history.svg");
+            for category[i] in SettingsCategories.all: NavigationItem {
+                label: category.label;
+                icon: category.icon;
                 selected: root.selected == i;
                 compact: root.compact;
                 badge: i == 3 && root.has-update;
