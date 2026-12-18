@@ -9,6 +9,7 @@
 //! - 实际的播放延迟比目标延迟多出一帧，就一口气解 30 ms，删掉一个基音周期再放进
 //!   FIFO —— 延迟降下来就靠这个。一直加速到只多出不到 1/4 帧为止
 //! - 该播的包没到（[`Playout::Stall`]）或者丢了，让解码器自己编一帧（PLC）
+//! - 丢了、但下一个包已经到了：先试下一个包里的 Opus 带内 FEC 副本，没有副本才 PLC
 //!
 //! # 为什么盯延迟，不盯缓冲水位
 //!
@@ -49,6 +50,12 @@ pub trait FrameDecoder {
     /// 丢了一帧：编一帧出来（PLC）。**必须调**，不能直接塞静音 ——
     /// 解码器有内部状态，跳过一帧会让下一个真包也解错。
     fn conceal(&mut self, out: &mut [f32]) -> bool;
+    /// 丢了一帧、下一帧的包已经到了：能用它带的冗余（Opus 带内 FEC）把丢的这帧
+    /// 解出来就解进 `out` 并返回 `true`。返回 `false` 时**不能动解码器状态**，
+    /// 调用方接着做 PLC。默认没有冗余可用。
+    fn recover(&mut self, _next_payload: &[u8], _out: &mut [f32]) -> bool {
+        false
+    }
 }
 
 #[cfg(feature = "codec")]
@@ -60,6 +67,10 @@ impl FrameDecoder for crate::codec::VoiceDecoder {
     fn conceal(&mut self, out: &mut [f32]) -> bool {
         crate::codec::VoiceDecoder::conceal(self, out).is_ok()
     }
+
+    fn recover(&mut self, next_payload: &[u8], out: &mut [f32]) -> bool {
+        crate::codec::VoiceDecoder::recover(self, next_payload, out)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -70,6 +81,8 @@ pub struct PlaybackStats {
     pub removed_ms: f64,
     /// PLC 编了几帧（丢包 + 停着等）。
     pub concealed: u64,
+    /// 丢了、但用下一包的 FEC 副本恢复出来的帧。不算在 `concealed` 里。
+    pub recovered: u64,
 }
 
 pub struct Playback<D> {
@@ -203,6 +216,18 @@ impl<D: FrameDecoder> Playback<D> {
                 } else {
                     self.fifo.extend(self.scratch.iter());
                 }
+                true
+            }
+            Playout::Lost { seq }
+                if self
+                    .jitter
+                    .peek(seq.wrapping_add(1))
+                    .is_some_and(|next| self.decoder.recover(next, &mut self.scratch)) =>
+            {
+                // 下一包留在缓冲里，轮到它时照常解码。
+                self.quality.recovered(now_ms);
+                self.stats.recovered += 1;
+                self.fifo.extend(self.scratch.iter());
                 true
             }
             event @ (Playout::Lost { .. } | Playout::Stall) => {
@@ -459,6 +484,75 @@ mod tests {
         assert_eq!(stats.late, 0, "迟到的包被丢了");
         assert!(stats.stalls > 0, "没停下来等");
         assert!(p.stats.concealed > 0, "等的时候没用 PLC 顶上");
+    }
+
+    /// 记下每次调用的解码器。包里第一个字节是帧号，第二个字节非零表示
+    /// 「我带着上一帧的副本」。
+    #[derive(Default)]
+    struct Recording {
+        calls: Vec<String>,
+    }
+
+    impl FrameDecoder for Recording {
+        fn decode(&mut self, payload: &[u8], _out: &mut [f32]) -> bool {
+            self.calls.push(format!("decode {}", payload[0]));
+            true
+        }
+
+        fn conceal(&mut self, _out: &mut [f32]) -> bool {
+            self.calls.push("plc".into());
+            true
+        }
+
+        fn recover(&mut self, next: &[u8], _out: &mut [f32]) -> bool {
+            if next[1] == 0 {
+                return false;
+            }
+            self.calls.push(format!("fec from {}", next[0]));
+            true
+        }
+    }
+
+    fn play_with_gaps(lost: &[u8], without_copy: &[u8]) -> Playback<Recording> {
+        let mut p = Playback::new(JitterConfig::fixed(3), Recording::default(), FRAME);
+        let mut out = vec![0.0; FRAME];
+        for seq in 0..8u8 {
+            if !lost.contains(&seq) {
+                let copy = u8::from(!without_copy.contains(&seq));
+                p.push(seq.into(), f64::NAN, vec![seq, copy], f64::NAN);
+            }
+        }
+        for _ in 0..8 {
+            p.pull(f64::NAN, &mut out);
+        }
+        p
+    }
+
+    /// 丢一帧、下一包已经在缓冲里：用它的副本恢复，下一包本身照常解码，
+    /// 不算 PLC；只在接收统计里记一笔缺帧。
+    #[test]
+    fn a_lost_frame_is_rebuilt_from_the_next_packets_copy() {
+        let p = play_with_gaps(&[2], &[]);
+        assert_eq!(
+            p.decoder().calls[..5],
+            ["decode 0", "decode 1", "fec from 3", "decode 3", "decode 4"]
+        );
+        assert_eq!((p.stats.recovered, p.stats.concealed), (1, 0));
+        let q = p.quality(0.0);
+        assert_eq!((q.missing, q.fec_recovered, q.concealed), (1, 1, 0));
+    }
+
+    /// 连丢两帧：第一帧的下一包也丢了，只能 PLC；第二帧用再下一包的副本。
+    /// 下一包没带副本时同样退回 PLC。
+    #[test]
+    fn without_a_copy_at_hand_the_frame_is_concealed() {
+        let p = play_with_gaps(&[2, 3], &[]);
+        assert_eq!(p.decoder().calls[2..5], ["plc", "fec from 4", "decode 4"]);
+        assert_eq!((p.stats.recovered, p.stats.concealed), (1, 1));
+
+        let p = play_with_gaps(&[2], &[3]);
+        assert_eq!(p.decoder().calls[2..4], ["plc", "decode 3"]);
+        assert_eq!((p.stats.recovered, p.stats.concealed), (0, 1));
     }
 
     /// 固定缓冲不加速：同样的卡顿，延迟不回来。拿来对照。

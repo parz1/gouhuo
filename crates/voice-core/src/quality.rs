@@ -16,6 +16,7 @@ struct Bucket {
     late: u64,
     reordered: u64,
     concealed: u64,
+    recovered: u64,
     waits: u64,
     overflow: u64,
     stale_dropped: u64,
@@ -103,6 +104,17 @@ impl QualityTracker {
         }
     }
 
+    /// A missing frame rebuilt from the next packet's in-band FEC copy. Still
+    /// network loss (counts toward `missing` and bursts), but not concealment.
+    pub fn recovered(&mut self, now_ms: f64) {
+        self.loss_run += 1;
+        let run = self.loss_run;
+        let bucket = self.bucket(now_ms);
+        bucket.missing += 1;
+        bucket.recovered += 1;
+        bucket.burst = bucket.burst.max(run);
+    }
+
     pub fn snapshot(&self, now_ms: f64, buffered_ms: f64, target_ms: f64) -> ReceiveQuality {
         let second = (now_ms.max(0.0) as u64) / 1000;
         let mut q = ReceiveQuality {
@@ -121,6 +133,7 @@ impl QualityTracker {
             q.late += b.late;
             q.reordered += b.reordered;
             q.concealed += b.concealed;
+            q.fec_recovered += b.recovered;
             q.waits += b.waits;
             q.overflow += b.overflow;
             q.stale_dropped += b.stale_dropped;
@@ -132,7 +145,7 @@ impl QualityTracker {
         if expected > 0 {
             q.missing_percent = q.missing as f64 * 100.0 / expected as f64;
         }
-        let output = q.played + q.concealed;
+        let output = q.played + q.concealed + q.fec_recovered;
         if output > 0 {
             q.plc_percent = q.concealed as f64 * 100.0 / output as f64;
         }
@@ -198,6 +211,25 @@ mod tests {
         assert_eq!(s.missing, 0);
         assert_eq!(s.waits, 1);
         assert_eq!(s.level, QualityLevel::Unknown);
+    }
+
+    #[test]
+    fn fec_recovery_is_loss_but_not_concealment() {
+        let mut q = QualityTracker::default();
+        for _ in 0..96 {
+            q.played(0.0);
+        }
+        for _ in 0..4 {
+            q.recovered(100.0);
+        }
+        let s = q.snapshot(100.0, 30.0, 20.0);
+        assert_eq!(s.missing, 4);
+        assert_eq!(s.fec_recovered, 4);
+        assert_eq!(s.concealed, 0);
+        assert_eq!(s.plc_percent, 0.0);
+        assert_eq!(s.max_loss_burst, 4);
+        // 线路确实在丢，等级照实反映；只是听感上不再被 PLC 拖累。
+        assert_eq!(s.level, QualityLevel::Degraded);
     }
 
     #[test]

@@ -148,8 +148,8 @@ pub(crate) fn diagnostics(app: &App, state: &Arc<Mutex<State>>) -> String {
     if let Some(stats) = locked.runtime.as_ref().and_then(|r| r.snapshot().voice) {
         for speaker in &stats.receive_quality {
             let q = &speaker.quality;
-            text.push_str(&format!("接收语音会话 {}：{:?}（最近10秒，接收估计）\n播放缺帧：{:.1}% / 最长连续缺帧：{} / 迟到：{} / 乱序：{}\nPLC：{:.1}% / 等待帧：{} / 缓冲溢出丢弃：{} / 过旧帧丢弃：{}\n到达间隔抖动峰值：{:.1} ms / 本地缓冲跨度：{:.1} ms / 目标缓冲：{:.1} ms\n",
-                speaker.session, q.level, q.missing_percent, q.max_loss_burst, q.late, q.reordered, q.plc_percent, q.waits, q.overflow, q.stale_dropped, q.jitter_ms, q.buffered_ms, q.target_ms));
+            text.push_str(&format!("接收语音会话 {}：{:?}（最近10秒，接收估计）\n播放缺帧：{:.1}% / 最长连续缺帧：{} / 迟到：{} / 乱序：{}\nPLC：{:.1}% / FEC 恢复：{} 帧 / 等待帧：{} / 缓冲溢出丢弃：{} / 过旧帧丢弃：{}\n到达间隔抖动峰值：{:.1} ms / 本地缓冲跨度：{:.1} ms / 目标缓冲：{:.1} ms\n",
+                speaker.session, q.level, q.missing_percent, q.max_loss_burst, q.late, q.reordered, q.plc_percent, q.fec_recovered, q.waits, q.overflow, q.stale_dropped, q.jitter_ms, q.buffered_ms, q.target_ms));
         }
         text.push_str(&format!(
             "UDP：{} / RTT：{:.1} ms
