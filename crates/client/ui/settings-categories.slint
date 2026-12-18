@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// 设置页的五个分类，只在这里写一份：侧栏按它画导航，页面按 `settings-tab` 取标题和副标题。
+//
+// 下标就是 `settings-tab` 的值，Rust 侧和预览套件按序号认分类（0 音频与说话、4 连接历史），
+// 键盘遍历测试和 UI Automation 认的是 `label`。顺序和文字都别随手改。
+export struct SettingsCategory {
+    /// 侧栏上的名字，也是导航项的 accessible-label。
+    label: string,
+    /// 右边内容区的大标题。
+    title: string,
+    subtitle: string,
+    icon: image,
+}
+
+export global SettingsCategories {
+    out property <[SettingsCategory]> all: [
+        { label: "音频与说话", title: "音频与说话", subtitle: "选择设备、调整说话方式，实时确认麦克风输入。", icon: @image-url("call/icons/mic.svg") },
+        { label: "通知", title: "频道通知", subtitle: "按你的习惯设置提示音和语音播报。", icon: @image-url("icons/bell.svg") },
+        { label: "常规", title: "使用偏好", subtitle: "让篝火按你习惯的方式运行。设置会自动保存。", icon: @image-url("call/icons/settings.svg") },
+        { label: "版本更新", title: "版本更新", subtitle: "查看当前版本，检查并获取篝火的最新发布。", icon: @image-url("icons/update.svg") },
+        { label: "连接历史", title: "连接历史", subtitle: "回看断线原因和重连结果，离线时也能查看。", icon: @image-url("icons/history.svg") },
+    ];
+}

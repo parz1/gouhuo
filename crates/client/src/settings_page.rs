@@ -4,6 +4,11 @@
 
 use super::*;
 
+/// `settings-tab` 里「音频与说话」的下标。分类表在 `ui/settings-categories.slint`，顺序以那里为准。
+const AUDIO_CATEGORY: i32 = 0;
+/// `settings-tab` 里「连接历史」的下标。
+const HISTORY_CATEGORY: i32 = 4;
+
 /// 多久看一次按住说话的键有没有被按下。
 ///
 /// 这个数直接决定「按下去到开始发声」的延迟，所以要比语音状态那个快得多。
@@ -257,13 +262,13 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
         let state = Arc::clone(state);
         app.on_settings_category_changed(move |category| {
             let Some(app) = weak.upgrade() else { return };
-            if category == 0 {
+            if category == AUDIO_CATEGORY {
                 start_mic_check(&app, &state);
             } else {
                 stop_mic_check(&state);
                 sync_audio(&app, &state);
             }
-            if category == 4 {
+            if category == HISTORY_CATEGORY {
                 refresh_history(&app, &state);
             }
         });
@@ -276,7 +281,7 @@ pub(crate) fn wire_settings(app: &App, state: &Arc<Mutex<State>>, hotkeys: Optio
             let Some(app) = weak.upgrade() else { return };
             let opening = !app.get_show_settings();
             app.set_show_settings(opening);
-            if opening && app.get_settings_tab() == 0 {
+            if opening && app.get_settings_tab() == AUDIO_CATEGORY {
                 // 没连服务器也要能看电平、能试听 —— 这正是连不上时最想知道的事。
                 start_mic_check(&app, &state);
             } else {
@@ -447,7 +452,7 @@ pub(crate) fn poll_history(app: &App, state: &Mutex<State>) {
             locked.history_operation = None;
         }
         let changed = app.get_show_settings()
-            && app.get_settings_tab() == 4
+            && app.get_settings_tab() == HISTORY_CATEGORY
             && locked
                 .history
                 .as_ref()
